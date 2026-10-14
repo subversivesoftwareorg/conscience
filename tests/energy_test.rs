@@ -167,6 +167,93 @@ fn sessions_without_model_output_are_excluded_and_counted() {
 }
 
 #[test]
+fn cache_coefficients_are_labelled_as_price_ratios() {
+    let c = resolve_coefficients("claude-fable-5", &BTreeMap::new());
+    assert!((c.wh_per_1k_cache_read - c.wh_per_1k_input * CACHE_READ_RATIO).abs() < 1e-12);
+    assert!((c.wh_per_1k_cache_create - c.wh_per_1k_input * CACHE_WRITE_RATIO).abs() < 1e-12);
+    assert_eq!(c.cache_source_note, "Anthropic price ratio; no published measurement");
+
+    let est = estimate_total_energy(
+        &[session_with("claude-fable-5", 0, 1000, 0, 1000)],
+        &EnergyConfig::default(),
+    );
+    assert!(est.methodology.contains("Anthropic price ratio"), "{}", est.methodology);
+}
+
+#[test]
+fn cache_reads_carry_their_own_band_in_place_of_the_tiers() {
+    // 30K cache reads on Sonnet-class: 30 × 0.03 = 0.9 Wh, a third to
+    // three times that, regardless of the tier's ±50%.
+    let s = session_with("claude-fable-5", 0, 0, 0, 30_000);
+    let c = resolve_coefficients("claude-fable-5", &BTreeMap::new());
+    let e = estimate_session_energy(&s, &c);
+    assert!((e.total_wh - 0.9).abs() < 1e-9);
+    assert!((e.low_wh - 0.3).abs() < 1e-9, "low {}", e.low_wh);
+    assert!((e.high_wh - 2.7).abs() < 1e-9, "high {}", e.high_wh);
+}
+
+#[test]
+fn other_components_keep_the_tier_band() {
+    let s = session_with("claude-fable-5", 0, 1000, 0, 0);
+    let c = resolve_coefficients("claude-fable-5", &BTreeMap::new());
+    let e = estimate_session_energy(&s, &c);
+    assert!((e.low_wh - 0.75).abs() < 1e-9);
+    assert!((e.high_wh - 2.25).abs() < 1e-9);
+}
+
+#[test]
+fn lower_bound_never_goes_negative() {
+    // The unknown tier is ±200%; a symmetric band would put the floor at -1×.
+    let s = session_with("some-future-model-99", 0, 1000, 0, 0);
+    let c = resolve_coefficients("some-future-model-99", &BTreeMap::new());
+    let e = estimate_session_energy(&s, &c);
+    assert_eq!(e.low_wh, 0.0);
+    assert!((e.high_wh - 3.0).abs() < 1e-9);
+}
+
+#[test]
+fn total_range_and_cache_share_add_up_across_sessions_and_models() {
+    let sessions = vec![
+        session_with("claude-fable-5", 0, 1000, 0, 30_000), // 1.5 + 0.9
+        session_with("claude-opus-5", 0, 1000, 0, 50_000),  // 3.0 + 3.0
+    ];
+    let est = estimate_total_energy(&sessions, &EnergyConfig::default());
+    assert!((est.total_wh - 8.4).abs() < 1e-9);
+    assert!((est.cache_read_wh - 3.9).abs() < 1e-9);
+    // fable: 0.75 + 0.3, opus: 0 + 1.0
+    assert!((est.uncertainty_range.0 - 2.05).abs() < 1e-9, "{:?}", est.uncertainty_range);
+    // fable: 2.25 + 2.7, opus: 6.0 + 9.0
+    assert!((est.uncertainty_range.1 - 19.95).abs() < 1e-9, "{:?}", est.uncertainty_range);
+
+    let low: f64 = est.per_model.iter().map(|m| m.low_wh).sum();
+    let high: f64 = est.per_model.iter().map(|m| m.high_wh).sum();
+    let cache: f64 = est.per_model.iter().map(|m| m.cache_read_wh).sum();
+    assert!((low - est.uncertainty_range.0).abs() < 1e-9);
+    assert!((high - est.uncertainty_range.1).abs() < 1e-9);
+    assert!((cache - est.cache_read_wh).abs() < 1e-9);
+}
+
+#[test]
+fn cache_read_note_states_the_share() {
+    let est = estimate_total_energy(
+        &[session_with("claude-fable-5", 0, 1000, 0, 30_000)], // 0.9 of 2.4 Wh
+        &EnergyConfig::default(),
+    );
+    assert_eq!(
+        est.cache_read_note().as_deref(),
+        Some("38% of this estimate rests on the cache-read coefficient, which no published study has measured.")
+    );
+}
+
+#[test]
+fn cache_read_note_is_silent_when_the_share_is_negligible() {
+    assert_eq!(cache_read_note(0.0, 100.0), None);
+    assert_eq!(cache_read_note(0.5, 100.0), None);
+    assert_eq!(cache_read_note(0.0, 0.0), None);
+    assert!(cache_read_note(1.0, 100.0).is_some());
+}
+
+#[test]
 fn gpt5_and_gpt6_use_an_explicitly_assumed_tier() {
     let overrides = BTreeMap::new();
     for model in ["gpt-5.5", "gpt-5-codex", "gpt-6-astra"] {

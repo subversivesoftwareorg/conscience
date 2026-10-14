@@ -21,7 +21,7 @@ pub fn print_energy_report(estimate: &EnergyEstimate) {
             Cell::new("Sessions").fg(Color::Cyan),
             Cell::new("Output Tokens").fg(Color::Cyan),
             Cell::new("Est. Wh").fg(Color::Cyan),
-            Cell::new("Uncertainty").fg(Color::Cyan),
+            Cell::new("Range (Wh)").fg(Color::Cyan),
         ]);
 
     for m in &estimate.per_model {
@@ -39,10 +39,17 @@ pub fn print_energy_report(estimate: &EnergyEstimate) {
             Cell::new(m.sessions.to_string()),
             Cell::new(&tokens),
             Cell::new(format!("{:.1}", m.total_wh)),
-            Cell::new(format!("\u{00b1}{:.0}%", m.uncertainty_pct)),
+            Cell::new(format!("{:.0}\u{2013}{:.0}", m.low_wh, m.high_wh)),
         ]);
     }
     println!("{}", table);
+    if let Some(note) = estimate.cache_read_note() {
+        println!("  {}", note);
+        println!(
+            "  Its {}\u{00d7} input coefficient is Anthropic's price ratio; the range gives it \u{00d7}\u{2153}\u{2013}\u{00d7}3.",
+            CACHE_READ_RATIO
+        );
+    }
     if estimate.excluded_sessions > 0 {
         println!(
             "  {} session(s) produced no model output (API errors, rate limits, empty sessions) and are excluded.",

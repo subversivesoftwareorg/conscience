@@ -1,5 +1,6 @@
 use crate::ai_tools::claude_code::ClaudeCodeParser;
 use crate::ai_tools::parser::AiToolParser;
+use crate::analysis::energy::EnergyTotals;
 use crate::error::Result;
 use crate::ethics::models::*;
 use crate::interval::Interval;
@@ -18,6 +19,7 @@ pub async fn analyze_all_projects(interval: &Interval) -> Result<MultiProjectAna
             total_projects: 0,
             total_sessions: 0,
             total_output_tokens: 0,
+            energy: EnergyTotals::default(),
         });
     }
 
@@ -27,6 +29,7 @@ pub async fn analyze_all_projects(interval: &Interval) -> Result<MultiProjectAna
     let mut projects = Vec::new();
     let mut total_sessions = 0u64;
     let mut total_output_tokens = 0u64;
+    let mut energy = EnergyTotals::default();
 
     for (project_path, _dir_name) in &project_dirs {
         let path = PathBuf::from(project_path);
@@ -81,6 +84,7 @@ pub async fn analyze_all_projects(interval: &Interval) -> Result<MultiProjectAna
             .sum();
 
         let snapshot = pipeline::analyze(&scope, collected);
+        energy.add_snapshot(&snapshot);
 
         projects.push(ProjectAnalysis {
             project_path: project_path.clone(),
@@ -102,6 +106,7 @@ pub async fn analyze_all_projects(interval: &Interval) -> Result<MultiProjectAna
         total_projects: projects.len(),
         total_sessions,
         total_output_tokens,
+        energy,
         outlier_signals,
         projects,
     })

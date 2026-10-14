@@ -218,14 +218,14 @@ pub fn render_multi_project_markdown(analysis: &MultiProjectAnalysis, days: u32)
         analysis.total_output_tokens / 1_000,
     );
 
-    // Rough energy from total output tokens using large-tier default (1.5 Wh/1K output)
-    let rough_energy_wh = analysis.total_output_tokens as f64 * 1.5 / 1000.0;
+    // Each project's own estimate, summed: the figures examine reports.
+    let energy = &analysis.energy;
     let energy_config = crate::ethics::manifest::EnergyConfig::default();
     let comparisons = crate::analysis::comparisons::Comparisons::for_estimate(
-        rough_energy_wh,
-        (rough_energy_wh * 0.5, rough_energy_wh * 1.5),
-        energy_config.grid_carbon_intensity.map(|gi| rough_energy_wh / 1000.0 * gi),
-        energy_config.water_liters_per_kwh.map(|wl| rough_energy_wh / 1000.0 * wl),
+        energy.total_wh,
+        (energy.low_wh, energy.high_wh),
+        energy_config.grid_carbon_intensity.map(|gi| energy.total_wh / 1000.0 * gi),
+        energy_config.water_liters_per_kwh.map(|wl| energy.total_wh / 1000.0 * wl),
         &energy_config,
     );
     // One equivalent per quantity keeps the headline to a single line.
@@ -236,8 +236,10 @@ pub fn render_multi_project_markdown(analysis: &MultiProjectAnalysis, days: u32)
         .collect();
     let _ = writeln!(
         md,
-        "**Estimated energy:** ~{:.0} Wh (\u{00b1}50%), roughly {}",
-        rough_energy_wh,
+        "**Estimated energy:** ~{:.0} Wh (range {:.0}\u{2013}{:.0}), roughly {}",
+        energy.total_wh,
+        energy.low_wh,
+        energy.high_wh,
         if equivalents.is_empty() {
             "nothing measurable".to_string()
         } else {
@@ -245,6 +247,10 @@ pub fn render_multi_project_markdown(analysis: &MultiProjectAnalysis, days: u32)
         }
     );
     let _ = writeln!(md);
+    if let Some(note) = energy.cache_read_note() {
+        let _ = writeln!(md, "{}", note);
+        let _ = writeln!(md);
+    }
 
     // Top Concerns
     let mut concerns: Vec<(&str, &Signal)> = Vec::new();
@@ -350,7 +356,7 @@ pub fn render_multi_project_markdown(analysis: &MultiProjectAnalysis, days: u32)
         days,
         analysis.total_projects,
         analysis.total_sessions,
-        rough_energy_wh,
+        energy.total_wh,
     );
 
     md
