@@ -170,6 +170,9 @@ pub enum EvidencePolicy {
     Keep,
     /// Evidence lists items (paths, commands, PRs); send only how many.
     Count(&'static str),
+    /// Like `Count`, for evidence with exactly one item per line, where a
+    /// line may contain commas and a final `… and N more` stands for N.
+    CountLines(&'static str),
     /// Evidence is not needed remotely; send an empty string.
     Redact,
     /// Title or detail embed a name or id; substitute fixed wording.
@@ -247,23 +250,39 @@ pub const POLICIES: &[(&str, EvidencePolicy)] = &[
     // Security: evidence lists paths and commands.
     (
         "security_sensitive_file_write",
-        EvidencePolicy::Count("file(s)"),
+        EvidencePolicy::CountLines("file(s)"),
     ),
     (
         "security_sensitive_file_read",
-        EvidencePolicy::Count("file(s)"),
+        EvidencePolicy::CountLines("file(s)"),
     ),
     (
         "security_network_exfiltration",
-        EvidencePolicy::Count("command(s)"),
+        EvidencePolicy::CountLines("action(s)"),
+    ),
+    (
+        "security_untrusted_then_sensitive",
+        EvidencePolicy::CountLines("event(s)"),
+    ),
+    (
+        "security_guardrail_tampering",
+        EvidencePolicy::CountLines("action(s)"),
+    ),
+    (
+        "security_persistence",
+        EvidencePolicy::CountLines("action(s)"),
+    ),
+    (
+        "security_remote_code_execution",
+        EvidencePolicy::CountLines("command(s)"),
     ),
     (
         "security_encoding_obfuscation",
-        EvidencePolicy::Count("command(s)"),
+        EvidencePolicy::CountLines("command(s)"),
     ),
     (
         "security_credential_access",
-        EvidencePolicy::Count("command(s)"),
+        EvidencePolicy::CountLines("command(s)"),
     ),
     (
         "security_prompt_injection_pr",
@@ -319,6 +338,21 @@ fn count_items(evidence: &str) -> usize {
     }
 }
 
+/// One item per non-empty line; `… and N more` counts as N.
+fn count_lines(evidence: &str) -> usize {
+    evidence
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| {
+            l.trim()
+                .strip_prefix("\u{2026} and ")
+                .and_then(|r| r.strip_suffix(" more"))
+                .and_then(|n| n.parse::<usize>().ok())
+                .unwrap_or(1)
+        })
+        .sum()
+}
+
 fn export_signal(s: &crate::ethics::models::Signal, san: &mut Sanitization) -> ExportSignal {
     let (title, detail, evidence) = match policy_for(&s.id) {
         EvidencePolicy::Keep => (s.title.clone(), s.detail.clone(), s.evidence.clone()),
@@ -330,6 +364,18 @@ fn export_signal(s: &crate::ethics::models::Signal, san: &mut Sanitization) -> E
                 format!(
                     "{} {} matched; details retained locally",
                     count_items(&s.evidence),
+                    noun
+                ),
+            )
+        }
+        EvidencePolicy::CountLines(noun) => {
+            san.evidence_replaced += 1;
+            (
+                s.title.clone(),
+                s.detail.clone(),
+                format!(
+                    "{} {} matched; details retained locally",
+                    count_lines(&s.evidence),
                     noun
                 ),
             )
