@@ -256,8 +256,12 @@ pub struct EnergyOverride {
 
 fn default_concentration_warn() -> f64 { 0.80 }
 fn default_concentration_concern() -> f64 { 0.60 }
-fn default_ai_dependency_concern() -> f64 { 12.0 }
-fn default_ai_dependency_info() -> f64 { 6.0 }
+// Assistant responses per human prompt. The earlier 12 and 6 were
+// calibrated while every content block counted as a turn (2.79 records per
+// response on the calibration machine); these are the same lines scaled to
+// one turn per response.
+fn default_ai_dependency_concern() -> f64 { 4.3 }
+fn default_ai_dependency_info() -> f64 { 2.2 }
 fn default_tokens_per_file_warn() -> u64 { 100_000 }
 fn default_tokens_per_turn_warn() -> u64 { 20_000 }
 fn default_max_session_hours() -> f64 { 12.0 }

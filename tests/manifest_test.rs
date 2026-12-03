@@ -75,7 +75,7 @@ fn test_defaults_applied() {
     let yaml = "{}";
     let manifest: Manifest = serde_yaml::from_str(yaml).unwrap();
     assert_eq!(manifest.thresholds.contribution_concentration_warn, 0.80);
-    assert_eq!(manifest.thresholds.ai_dependency_concern, 12.0);
+    assert_eq!(manifest.thresholds.ai_dependency_concern, 4.3);
     assert_eq!(manifest.thresholds.tokens_per_file_warn, 100_000);
     assert_eq!(manifest.thresholds.max_session_hours, 12.0);
     assert!(!manifest.thresholds.solo_project);
@@ -137,7 +137,9 @@ thresholds:
 
 #[test]
 fn ai_dependency_defaults_recalibrated_for_corrected_counting() {
+    // One assistant turn per API response: 12 and 6 scaled by the 2.79
+    // records per response they were calibrated against.
     let manifest: Manifest = serde_yaml::from_str("{}").unwrap();
-    assert_eq!(manifest.thresholds.ai_dependency_info, 6.0);
-    assert_eq!(manifest.thresholds.ai_dependency_concern, 12.0);
+    assert_eq!(manifest.thresholds.ai_dependency_info, 2.2);
+    assert_eq!(manifest.thresholds.ai_dependency_concern, 4.3);
 }
