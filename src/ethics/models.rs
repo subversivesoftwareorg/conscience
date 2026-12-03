@@ -93,6 +93,9 @@ pub struct MultiProjectAnalysis {
     pub total_projects: usize,
     pub total_sessions: u64,
     pub total_output_tokens: u64,
+    /// Sum of each project's energy estimate.
+    #[serde(default)]
+    pub energy: crate::analysis::energy::EnergyTotals,
 }
 
 /// How severe or noteworthy a signal is.

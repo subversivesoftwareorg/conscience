@@ -161,6 +161,32 @@ fn analyze_produces_identity_metrics_and_analyzer_info() {
 }
 
 #[test]
+fn cache_read_energy_is_its_own_metric_and_sums_across_snapshots() {
+    let mut c = collected();
+    for s in &mut c.ai.as_mut().unwrap().sessions {
+        s.tokens.cache_read = 100_000;
+    }
+    let snap = pipeline::analyze(&scope(), c);
+
+    // Sonnet-class cache read is 0.03 Wh/1K: 100K × 2 sessions = 6 Wh,
+    // banded a third to three times.
+    let cr = snap.metric("energy.cache_read_wh").unwrap();
+    assert_eq!(cr.kind, MetricKind::Estimate);
+    assert!((cr.value - 6.0).abs() < 1e-9);
+    let (lo, hi) = cr.uncertainty.unwrap();
+    assert!((lo - 2.0).abs() < 1e-9 && (hi - 18.0).abs() < 1e-9, "{:?}", (lo, hi));
+
+    let wh = snap.metric("energy.wh").unwrap();
+    let mut totals = conscience::analysis::energy::EnergyTotals::default();
+    totals.add_snapshot(&snap);
+    totals.add_snapshot(&snap);
+    assert!((totals.total_wh - 2.0 * wh.value).abs() < 1e-9);
+    assert!((totals.low_wh - 2.0 * wh.uncertainty.unwrap().0).abs() < 1e-9);
+    assert!((totals.high_wh - 2.0 * wh.uncertainty.unwrap().1).abs() < 1e-9);
+    assert!((totals.cache_read_wh - 12.0).abs() < 1e-9);
+}
+
+#[test]
 fn config_fingerprint_changes_only_when_thresholds_change() {
     let a = pipeline::analyze(&scope(), collected());
     let b = pipeline::analyze(&scope(), collected());

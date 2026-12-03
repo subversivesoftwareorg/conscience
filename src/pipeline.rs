@@ -383,13 +383,18 @@ fn ai_metrics(ai: &AiUsageSummary) -> Vec<Metric> {
 fn energy_metrics(ai: &AiUsageSummary, thresholds: &Thresholds) -> Vec<Metric> {
     let est = energy::estimate_total_energy(&ai.sessions, &thresholds.energy);
     let (low, high) = est.uncertainty_range;
-    let mut m = vec![Metric::estimated(
-        "energy.wh",
-        est.total_wh,
-        "Wh",
-        low,
-        high,
-    )];
+    let mut m = vec![
+        Metric::estimated("energy.wh", est.total_wh, "Wh", low, high),
+        // The part of energy.wh resting on the unmeasured cache-read
+        // coefficient, so readers of a snapshot can see how much that is.
+        Metric::estimated(
+            "energy.cache_read_wh",
+            est.cache_read_wh,
+            "Wh",
+            est.cache_read_wh * energy::CACHE_READ_BAND.0,
+            est.cache_read_wh * energy::CACHE_READ_BAND.1,
+        ),
+    ];
     if let Some(co2) = est.co2_kg {
         // Scale the CO2 bounds by the same relative spread as the energy.
         let (lo, hi) = if est.total_wh > 0.0 {

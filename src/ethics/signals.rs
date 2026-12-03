@@ -479,19 +479,16 @@ fn detect_token_consumption(summary: &AiUsageSummary, signals: &mut Vec<Signal>)
             title: "Significant token consumption".to_string(),
             detail: format!(
                 "{:.1}M output tokens across {} sessions. \
-                Estimated energy: ~{:.0} Wh (\u{00b1}{:.0}%). \
+                Estimated energy: ~{:.0} Wh (range {:.0}\u{2013}{:.0}). \
                 Consider whether the AI usage is proportionate to the value delivered.",
                 output as f64 / 1_000_000.0,
                 summary.session_count,
                 est.total_wh,
-                if est.total_wh > 0.0 {
-                    (est.uncertainty_range.1 - est.total_wh) / est.total_wh * 100.0
-                } else {
-                    0.0
-                }
+                est.uncertainty_range.0,
+                est.uncertainty_range.1,
             ),
             evidence: format!(
-                "Total: {:.1}M tokens ({:.1}M output, {:.1}M cache), roughly {}{}",
+                "Total: {:.1}M tokens ({:.1}M output, {:.1}M cache), roughly {}{}{}",
                 total as f64 / 1_000_000.0,
                 output as f64 / 1_000_000.0,
                 (summary.total_tokens.cache_creation + summary.total_tokens.cache_read) as f64
@@ -502,6 +499,7 @@ fn detect_token_consumption(summary: &AiUsageSummary, signals: &mut Vec<Signal>)
                     .map(|c| c.phrase())
                     .unwrap_or_else(|| format!("{:.0} Wh", est.total_wh)),
                 est.water_liters.map_or(String::new(), |w| format!(", ~{:.1}L water", w)),
+                est.cache_read_note().map_or(String::new(), |n| format!(". {}", n)),
             ),
         });
     }

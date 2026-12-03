@@ -436,6 +436,28 @@ fn test_token_consumption_signal_includes_energy_estimate() {
         "expected a scale-appropriate comparison, got: {}",
         sig.evidence
     );
+    assert!(sig.detail.contains("range "), "detail should give the range, got: {}", sig.detail);
+    // No cache reads here, so nothing rests on the cache-read coefficient.
+    assert!(!sig.evidence.contains("cache-read coefficient"), "{}", sig.evidence);
+}
+
+#[test]
+fn test_token_consumption_evidence_names_the_cache_read_share() {
+    let mut session = make_ai_session("s1", 2_000_000, 10, 15, 5, 3, vec![], vec![], 1.0);
+    session.tokens.cache_read = 100_000_000;
+    let summary = make_ai_summary(vec![session]);
+    let signals = signals::detect_ai_signals(&summary, None);
+
+    let sig = signals
+        .iter()
+        .find(|s| s.id == "ai_token_consumption_high")
+        .expect("token consumption signal");
+    // Opus: 6,000 Wh output + 6,000 Wh cache read (100M × 0.06/1K).
+    assert!(
+        sig.evidence.contains("50% of this estimate rests on the cache-read coefficient"),
+        "got: {}",
+        sig.evidence
+    );
 }
 
 // --- Stable signal identity ---
