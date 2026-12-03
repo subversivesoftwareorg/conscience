@@ -92,8 +92,8 @@ impl GitHubClient {
                 .client
                 .repos(owner, repo)
                 .list_commits()
-                .since(since)
-                .until(until)
+                .since(to_jiff(since))
+                .until(to_jiff(until))
                 .per_page(100)
                 .page(page)
                 .send()
@@ -122,6 +122,7 @@ impl GitHubClient {
                     .author
                     .as_ref()
                     .and_then(|a| a.date)
+                    .map(to_chrono)
                     .unwrap_or(since);
 
                 commits.push(CommitSummary {
@@ -155,14 +156,14 @@ impl GitHubClient {
             .get(number)
             .await?;
 
-        let created = pr.created_at.unwrap_or_else(Utc::now);
+        let created = pr.created_at.map(to_chrono).unwrap_or_else(Utc::now);
         let author = pr
             .user
             .as_ref()
             .map(|u| u.login.clone())
             .unwrap_or_else(|| "unknown".to_string());
 
-        let time_to_merge = pr.merged_at.map(|merged| {
+        let time_to_merge = pr.merged_at.map(to_chrono).map(|merged| {
             let duration = merged - created;
             duration.num_minutes() as f64 / 60.0
         });
@@ -178,8 +179,8 @@ impl GitHubClient {
                 .map(|s| format!("{:?}", s).to_lowercase())
                 .unwrap_or_else(|| "unknown".to_string()),
             created_at: created,
-            merged_at: pr.merged_at,
-            closed_at: pr.closed_at,
+            merged_at: pr.merged_at.map(to_chrono),
+            closed_at: pr.closed_at.map(to_chrono),
             additions: pr.additions,
             deletions: pr.deletions,
             changed_files: pr.changed_files,
@@ -222,6 +223,7 @@ impl GitHubClient {
                 .author
                 .as_ref()
                 .and_then(|a| a.date)
+                .map(to_chrono)
                 .unwrap_or_else(Utc::now);
 
             commits.push(CommitSummary {
@@ -266,7 +268,7 @@ impl GitHubClient {
 
             let mut found_old = false;
             for pr in &response.items {
-                let created = pr.created_at.unwrap_or(since);
+                let created = pr.created_at.map(to_chrono).unwrap_or(since);
                 if created < since {
                     found_old = true;
                     continue;
@@ -278,7 +280,7 @@ impl GitHubClient {
                     .map(|u| u.login.clone())
                     .unwrap_or_else(|| "unknown".to_string());
 
-                let time_to_merge = pr.merged_at.map(|merged| {
+                let time_to_merge = pr.merged_at.map(to_chrono).map(|merged| {
                     let duration = merged - created;
                     duration.num_minutes() as f64 / 60.0
                 });
@@ -294,8 +296,8 @@ impl GitHubClient {
                         .map(|s| format!("{:?}", s).to_lowercase())
                         .unwrap_or_else(|| "unknown".to_string()),
                     created_at: created,
-                    merged_at: pr.merged_at,
-                    closed_at: pr.closed_at,
+                    merged_at: pr.merged_at.map(to_chrono),
+                    closed_at: pr.closed_at.map(to_chrono),
                     additions: None,
                     deletions: None,
                     changed_files: None,
@@ -311,5 +313,49 @@ impl GitHubClient {
         }
 
         Ok(prs)
+    }
+}
+
+// octocrab's models carry `jiff::Timestamp`; the rest of conscience works in
+// `chrono`. These two conversions keep that difference inside this file.
+// Milliseconds are finer than anything GitHub reports.
+
+fn to_chrono(ts: jiff::Timestamp) -> DateTime<Utc> {
+    // jiff's range (years -9999..=9999) lies inside chrono's, so this
+    // conversion cannot fail.
+    DateTime::from_timestamp_millis(ts.as_millisecond()).unwrap_or_default()
+}
+
+fn to_jiff(dt: DateTime<Utc>) -> jiff::Timestamp {
+    // chrono's range is wider than jiff's. These values bound a query
+    // window, so clamp to the nearest end rather than fail.
+    jiff::Timestamp::from_millisecond(dt.timestamp_millis()).unwrap_or(if dt.timestamp() < 0 {
+        jiff::Timestamp::MIN
+    } else {
+        jiff::Timestamp::MAX
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn timestamps_round_trip_through_jiff() {
+        let merged: DateTime<Utc> = "2026-09-21T04:05:10Z".parse().unwrap();
+        assert_eq!(to_jiff(merged).to_string(), "2026-09-21T04:05:10Z");
+        assert_eq!(to_chrono(to_jiff(merged)), merged);
+
+        // Before the epoch, jiff gives seconds and nanoseconds the same sign.
+        let early: DateTime<Utc> = "1969-12-31T23:59:59.250Z".parse().unwrap();
+        assert_eq!(to_chrono(to_jiff(early)), early);
+    }
+
+    #[test]
+    fn query_bounds_outside_jiffs_range_clamp() {
+        let far_past = DateTime::<Utc>::MIN_UTC;
+        let far_future = DateTime::<Utc>::MAX_UTC;
+        assert_eq!(to_jiff(far_past), jiff::Timestamp::MIN);
+        assert_eq!(to_jiff(far_future), jiff::Timestamp::MAX);
     }
 }

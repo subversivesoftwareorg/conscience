@@ -1,5 +1,5 @@
 use crate::github::models::RepoSummary;
-use comfy_table::{modifiers::UTF8_ROUND_CORNERS, presets::UTF8_FULL, Cell, Color, Table};
+use comfy_table::{presets::UTF8_FULL, Cell, Color, Table};
 use std::collections::HashMap;
 
 pub fn print_summary(summary: &RepoSummary) {
@@ -29,8 +29,7 @@ fn print_commit_summary(summary: &RepoSummary) {
 
     let mut table = Table::new();
     table
-        .load_preset(UTF8_FULL)
-        .apply_modifier(UTF8_ROUND_CORNERS)
+        .load_style(UTF8_FULL.with_rounded_corners())
         .set_header(vec![
             Cell::new("Metric").fg(Color::Cyan),
             Cell::new("Value").fg(Color::Cyan),
@@ -78,8 +77,7 @@ fn print_pr_summary(summary: &RepoSummary) {
 
     let mut table = Table::new();
     table
-        .load_preset(UTF8_FULL)
-        .apply_modifier(UTF8_ROUND_CORNERS)
+        .load_style(UTF8_FULL.with_rounded_corners())
         .set_header(vec![
             Cell::new("Metric").fg(Color::Cyan),
             Cell::new("Value").fg(Color::Cyan),
@@ -123,8 +121,7 @@ fn print_contributor_summary(summary: &RepoSummary) {
 
     let mut table = Table::new();
     table
-        .load_preset(UTF8_FULL)
-        .apply_modifier(UTF8_ROUND_CORNERS)
+        .load_style(UTF8_FULL.with_rounded_corners())
         .set_header(vec![
             Cell::new("Contributor").fg(Color::Cyan),
             Cell::new("Commits").fg(Color::Cyan),

@@ -1211,8 +1211,7 @@ fn run_retro_tokens(
     println!("  Per-Session Breakdown (ranked by token consumption)");
     let mut table = comfy_table::Table::new();
     table
-        .load_preset(comfy_table::presets::UTF8_FULL)
-        .apply_modifier(comfy_table::modifiers::UTF8_ROUND_CORNERS)
+        .load_style(comfy_table::presets::UTF8_FULL.with_rounded_corners())
         .set_header(vec![
             comfy_table::Cell::new("Session").fg(comfy_table::Color::Cyan),
             comfy_table::Cell::new("Project").fg(comfy_table::Color::Cyan),

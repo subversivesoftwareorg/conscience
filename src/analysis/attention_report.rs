@@ -1,5 +1,5 @@
 use crate::analysis::attention::*;
-use comfy_table::{modifiers::UTF8_ROUND_CORNERS, presets::UTF8_FULL, Cell, Color, Table};
+use comfy_table::{presets::UTF8_FULL, Cell, Color, Table};
 
 pub fn print_attention_analysis(analysis: &AttentionAnalysis) {
     println!();
@@ -24,8 +24,7 @@ fn print_project_table(projects: &[ProjectAttention]) {
     println!("  Per-Project Active Time (range: earlier \u{2194} later attribution)");
     let mut table = Table::new();
     table
-        .load_preset(UTF8_FULL)
-        .apply_modifier(UTF8_ROUND_CORNERS)
+        .load_style(UTF8_FULL.with_rounded_corners())
         .set_header(vec![
             Cell::new("Project").fg(Color::Cyan),
             Cell::new("Active (min)").fg(Color::Cyan),
