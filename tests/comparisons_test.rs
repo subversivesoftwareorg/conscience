@@ -210,6 +210,7 @@ fn energy_estimate_carries_comparisons_into_json() {
         skill_invocations: vec![],
         launch: Default::default(),
         events: vec![],
+        subagent_usage: vec![],
     };
     let est =
         conscience::analysis::energy::estimate_total_energy(&[session], &EnergyConfig::default());

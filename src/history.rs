@@ -265,9 +265,14 @@ fn readings(
     }
 
     // Energy relative to output: is compute growing faster than what it produces?
-    let per_token = |e: &Entry| match (e.metric("energy.wh"), e.metric("ai.output_tokens")) {
-        (Some(wh), Some(tok)) if tok > 0.0 => Some(wh / tok * 1000.0),
-        _ => None,
+    // energy.wh counts subagents, so their output goes on the token side
+    // too. Snapshots from before subagents were counted have neither.
+    let per_token = |e: &Entry| {
+        let subagent = e.metric("ai.subagent_output_tokens").unwrap_or(0.0);
+        match (e.metric("energy.wh"), e.metric("ai.output_tokens")) {
+            (Some(wh), Some(tok)) if tok + subagent > 0.0 => Some(wh / (tok + subagent) * 1000.0),
+            _ => None,
+        }
     };
     match (per_token(from), per_token(to)) {
         (Some(a), Some(b)) if a > 0.0 => {

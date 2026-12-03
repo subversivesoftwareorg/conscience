@@ -467,10 +467,25 @@ fn detect_token_consumption(summary: &AiUsageSummary, signals: &mut Vec<Signal>)
     }
 
     let output = summary.total_tokens.output;
+    // Subagent output is consumption too, and the energy below includes it.
+    let subagent_output: u64 = summary
+        .sessions
+        .iter()
+        .map(|s| s.subagent_output_tokens())
+        .sum();
 
-    if output > 1_000_000 {
+    if output + subagent_output > 1_000_000 {
         let energy_config = crate::ethics::manifest::EnergyConfig::default();
         let est = crate::analysis::energy::estimate_total_energy(&summary.sessions, &energy_config);
+        let subagents = if est.subagent_runs > 0 {
+            format!(
+                " plus {:.1}M from {} subagent run(s)",
+                subagent_output as f64 / 1_000_000.0,
+                est.subagent_runs
+            )
+        } else {
+            String::new()
+        };
 
         signals.push(Signal {
             id: "ai_token_consumption_high".to_string(),
@@ -478,11 +493,12 @@ fn detect_token_consumption(summary: &AiUsageSummary, signals: &mut Vec<Signal>)
             severity: Severity::Info,
             title: "Significant token consumption".to_string(),
             detail: format!(
-                "{:.1}M output tokens across {} sessions. \
+                "{:.1}M output tokens across {} sessions{}. \
                 Estimated energy: ~{:.0} Wh (range {:.0}\u{2013}{:.0}). \
                 Consider whether the AI usage is proportionate to the value delivered.",
                 output as f64 / 1_000_000.0,
                 summary.session_count,
+                subagents,
                 est.total_wh,
                 est.uncertainty_range.0,
                 est.uncertainty_range.1,

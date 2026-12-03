@@ -91,6 +91,16 @@ latency.
 
 ## 2. What the cache-read coefficient does to real numbers
 
+> **Correction, 2026-12-03.** The absolute figures in this section are about
+> 2.8× too high. Claude Code writes one assistant record per content block
+> and repeats the response's full `usage` on each; the parser summed every
+> record. On this machine that overcounted cache reads 2.83× and output
+> 3.59×. Counted once per response, tokens match Claude Code's own
+> `modelUsage` within a few percent. Because every token type was inflated
+> by a similar factor, the shares and the sensitivity ratios below barely
+> move (output's share is a few points high), and the conclusion stands:
+> most of the estimate rests on the unmeasured cache-read coefficient.
+
 `conscience report energy --all --days 30 --json` on this machine, today:
 
 | Component | Share of 261 kWh |

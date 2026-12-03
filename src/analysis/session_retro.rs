@@ -82,11 +82,8 @@ pub fn analyze_token_retro(sessions: &[AiSession]) -> TokenRetro {
                 _ => 0.0,
             };
 
-            let coefficients = energy::resolve_coefficients(
-                s.model.as_deref().unwrap_or("(unknown)"),
-                &energy_config.overrides,
-            );
-            let se = energy::estimate_session_energy(s, &coefficients);
+            // Subagents included, so per-session energy adds up to the total.
+            let se = energy::session_energy(s, &energy_config.overrides);
 
             let mut top_tools: Vec<(String, u64)> = s.tools_used.iter()
                 .map(|(k, v)| (k.clone(), *v))

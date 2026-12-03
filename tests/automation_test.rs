@@ -42,6 +42,7 @@ fn run(cwd: &str, prompt: &str, days_ago: i64, error: Option<&str>, tokens: u64)
             api_error: error.map(String::from),
         },
         events: vec![],
+        subagent_usage: vec![],
     }
 }
 

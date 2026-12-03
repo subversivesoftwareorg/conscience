@@ -348,6 +348,16 @@ fn ai_metrics(ai: &AiUsageSummary) -> Vec<Metric> {
         Metric::observed("ai.assistant_turns", assistant, "turns"),
         Metric::observed("ai.input_tokens", ai.total_tokens.input as f64, "tokens"),
         Metric::observed("ai.output_tokens", ai.total_tokens.output as f64, "tokens"),
+        // Main transcripts only, like the other ai.* tokens. energy.wh
+        // counts subagents, so ratios of energy to output add this.
+        Metric::observed(
+            "ai.subagent_output_tokens",
+            ai.sessions
+                .iter()
+                .map(|s| s.subagent_output_tokens())
+                .sum::<u64>() as f64,
+            "tokens",
+        ),
         Metric::observed(
             "ai.cache_read_tokens",
             ai.total_tokens.cache_read as f64,

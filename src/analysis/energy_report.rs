@@ -33,16 +33,29 @@ pub fn print_energy_report(estimate: &EnergyEstimate) {
             m.tokens.output.to_string()
         };
 
+        // A model can run main transcripts, subagents, or both.
+        let runs = match (m.sessions, m.subagent_runs) {
+            (s, 0) => s.to_string(),
+            (0, r) => format!("{} subagent", r),
+            (s, r) => format!("{} + {} subagent", s, r),
+        };
         table.add_row(vec![
             Cell::new(&m.model),
             Cell::new(&m.tier),
-            Cell::new(m.sessions.to_string()),
+            Cell::new(runs),
             Cell::new(&tokens),
             Cell::new(format!("{:.1}", m.total_wh)),
             Cell::new(format!("{:.0}\u{2013}{:.0}", m.low_wh, m.high_wh)),
         ]);
     }
     println!("{}", table);
+    if estimate.subagent_runs > 0 && estimate.total_wh > 0.0 {
+        println!(
+            "  {} subagent run(s) account for {:.0}% of this estimate, each priced at its own model.",
+            estimate.subagent_runs,
+            estimate.subagent_wh / estimate.total_wh * 100.0
+        );
+    }
     if let Some(note) = estimate.cache_read_note() {
         println!("  {}", note);
         println!(

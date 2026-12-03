@@ -44,6 +44,7 @@ fn session(id: &str, start: DateTime<Utc>, output: u64, human: u64, assistant: u
         skill_invocations: vec![],
         launch: Default::default(),
         events: vec![],
+        subagent_usage: vec![],
     }
 }
 

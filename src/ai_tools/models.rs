@@ -107,6 +107,17 @@ pub struct AiSession {
     /// summarize the same session for velocity, energy and attention.
     #[serde(default)]
     pub events: Vec<AgentEvent>,
+    /// Tokens this session's subagents used, one entry per model. Energy
+    /// counts them; `tokens` and `turns` cover the main transcript.
+    #[serde(default)]
+    pub subagent_usage: Vec<SubagentUsage>,
+}
+
+impl AiSession {
+    /// Output tokens across all of this session's subagents.
+    pub fn subagent_output_tokens(&self) -> u64 {
+        self.subagent_usage.iter().map(|u| u.tokens.output).sum()
+    }
 }
 
 /// One thing the agent did: a tool call, or a refusal by the model.
@@ -276,7 +287,7 @@ pub struct TurnCounts {
     pub total: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct TokenUsage {
     pub input: u64,
     pub output: u64,
@@ -288,6 +299,26 @@ impl TokenUsage {
     pub fn total(&self) -> u64 {
         self.input + self.output + self.cache_creation + self.cache_read
     }
+
+    pub fn add(&mut self, other: &TokenUsage) {
+        self.input += other.input;
+        self.output += other.output;
+        self.cache_creation += other.cache_creation;
+        self.cache_read += other.cache_read;
+    }
+}
+
+/// Tokens a session's subagents used on one model.
+///
+/// Subagents often run on a different model from their session (Sonnet
+/// under an Opus session), and energy is priced per model, so their usage
+/// is kept apart from the session's own `tokens`.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct SubagentUsage {
+    pub model: String,
+    /// Subagent transcripts that used this model.
+    pub runs: u64,
+    pub tokens: TokenUsage,
 }
 
 /// A file that was read, written, or edited during the session.

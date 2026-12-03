@@ -151,6 +151,7 @@ mod tests {
             skill_invocations: vec![],
             launch: Default::default(),
             events: vec![],
+            subagent_usage: vec![],
         }
     }
 
