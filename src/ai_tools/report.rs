@@ -1,5 +1,5 @@
 use crate::ai_tools::models::AiUsageSummary;
-use comfy_table::{modifiers::UTF8_ROUND_CORNERS, presets::UTF8_FULL, Cell, Color, Table};
+use comfy_table::{presets::UTF8_FULL, Cell, Color, Table};
 
 pub fn print_ai_summary(summary: &AiUsageSummary) {
     println!();
@@ -32,8 +32,7 @@ pub fn print_ai_summary(summary: &AiUsageSummary) {
 fn print_token_table(summary: &AiUsageSummary) {
     let mut table = Table::new();
     table
-        .load_preset(UTF8_FULL)
-        .apply_modifier(UTF8_ROUND_CORNERS)
+        .load_style(UTF8_FULL.with_rounded_corners())
         .set_header(vec![
             Cell::new("Token Metric").fg(Color::Cyan),
             Cell::new("Count").fg(Color::Cyan),
@@ -69,8 +68,7 @@ fn print_token_table(summary: &AiUsageSummary) {
 fn print_turns_table(summary: &AiUsageSummary) {
     let mut table = Table::new();
     table
-        .load_preset(UTF8_FULL)
-        .apply_modifier(UTF8_ROUND_CORNERS)
+        .load_style(UTF8_FULL.with_rounded_corners())
         .set_header(vec![
             Cell::new("Turn Metric").fg(Color::Cyan),
             Cell::new("Count").fg(Color::Cyan),
@@ -111,8 +109,7 @@ fn print_tools_table(summary: &AiUsageSummary) {
 
     let mut table = Table::new();
     table
-        .load_preset(UTF8_FULL)
-        .apply_modifier(UTF8_ROUND_CORNERS)
+        .load_style(UTF8_FULL.with_rounded_corners())
         .set_header(vec![
             Cell::new("Tool").fg(Color::Cyan),
             Cell::new("Invocations").fg(Color::Cyan),
@@ -135,8 +132,7 @@ fn print_models_table(summary: &AiUsageSummary) {
 
     let mut table = Table::new();
     table
-        .load_preset(UTF8_FULL)
-        .apply_modifier(UTF8_ROUND_CORNERS)
+        .load_style(UTF8_FULL.with_rounded_corners())
         .set_header(vec![
             Cell::new("Model").fg(Color::Cyan),
             Cell::new("Sessions").fg(Color::Cyan),
@@ -158,8 +154,7 @@ fn print_models_table(summary: &AiUsageSummary) {
 fn print_files_table(summary: &AiUsageSummary) {
     let mut table = Table::new();
     table
-        .load_preset(UTF8_FULL)
-        .apply_modifier(UTF8_ROUND_CORNERS)
+        .load_style(UTF8_FULL.with_rounded_corners())
         .set_header(vec![
             Cell::new("Files Metric").fg(Color::Cyan),
             Cell::new("Count").fg(Color::Cyan),
@@ -183,8 +178,7 @@ fn print_files_table(summary: &AiUsageSummary) {
 fn print_sessions_table(summary: &AiUsageSummary) {
     let mut table = Table::new();
     table
-        .load_preset(UTF8_FULL)
-        .apply_modifier(UTF8_ROUND_CORNERS)
+        .load_style(UTF8_FULL.with_rounded_corners())
         .set_header(vec![
             Cell::new("Session").fg(Color::Cyan),
             Cell::new("Started").fg(Color::Cyan),

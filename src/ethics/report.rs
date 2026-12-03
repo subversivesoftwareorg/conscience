@@ -1,5 +1,5 @@
 use crate::ethics::models::*;
-use comfy_table::{modifiers::UTF8_ROUND_CORNERS, presets::UTF8_FULL, Cell, Color, Table};
+use comfy_table::{presets::UTF8_FULL, Cell, Color, Table};
 
 pub fn print_ethical_analysis(analysis: &EthicalAnalysis) {
     println!();
@@ -54,8 +54,7 @@ fn print_scorecard(scorecard: &[DimensionScore]) {
 
     let mut table = Table::new();
     table
-        .load_preset(UTF8_FULL)
-        .apply_modifier(UTF8_ROUND_CORNERS)
+        .load_style(UTF8_FULL.with_rounded_corners())
         .set_header(vec![
             Cell::new("Principle").fg(Color::Cyan),
             Cell::new("Signals").fg(Color::Cyan),
@@ -143,8 +142,7 @@ pub fn print_multi_project_analysis(analysis: &MultiProjectAnalysis) {
 
     let mut table = Table::new();
     table
-        .load_preset(UTF8_FULL)
-        .apply_modifier(UTF8_ROUND_CORNERS)
+        .load_style(UTF8_FULL.with_rounded_corners())
         .set_header(vec![
             Cell::new("Project").fg(Color::Cyan),
             Cell::new("Sessions").fg(Color::Cyan),
