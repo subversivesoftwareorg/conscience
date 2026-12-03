@@ -41,6 +41,7 @@ fn run(cwd: &str, prompt: &str, days_ago: i64, error: Option<&str>, tokens: u64)
             first_prompt: Some(prompt.into()),
             api_error: error.map(String::from),
         },
+        events: vec![],
     }
 }
 

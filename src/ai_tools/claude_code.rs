@@ -227,6 +227,7 @@ impl ClaudeCodeParser {
         let mut launch = Launch::default();
         let mut dated_records = 0u64;
         let mut in_window_records = 0u64;
+        let mut collector = EventCollector::new(false);
 
         for line in reader.lines() {
             let line = match line {
@@ -303,6 +304,10 @@ impl ClaudeCodeParser {
             if let Some(err) = value.get("error").and_then(|v| v.as_str()) {
                 launch.api_error = Some(err.to_string());
             }
+
+            // Before the match: the assistant arm below skips sidechain
+            // records, whose calls the event stream keeps.
+            collector.observe(&value, dt_opt, in_window);
 
             match msg_type {
                 "user" => {
@@ -424,6 +429,15 @@ impl ClaudeCodeParser {
             return Ok(None);
         }
 
+        let mut events = collector.events;
+        let from_subagents = subagent_events(path, window);
+        if !from_subagents.is_empty() {
+            events.extend(from_subagents);
+            // Subagents run inside the session, so interleave by time. The
+            // sort is stable: calls with equal times keep their file order.
+            events.sort_by_key(|e| e.at);
+        }
+
         Ok(Some(AiSession {
             tool: AiTool::ClaudeCode,
             session_id: session_id.to_string(),
@@ -453,6 +467,7 @@ impl ClaudeCodeParser {
             agent_dispatches,
             skill_invocations,
             launch,
+            events,
         }))
     }
 }
@@ -494,6 +509,214 @@ impl AiToolParser for ClaudeCodeParser {
 
         Ok(AiUsageSummary::from_sessions(AiTool::ClaudeCode, sessions))
     }
+}
+
+/// Builds the ordered event stream for one transcript file.
+///
+/// A tool call and its permission decision are separate records: the call
+/// is on an assistant record, the decision on the user record that returns
+/// its result. They are joined through `tool_use_id`. Permission-mode
+/// records carry no timestamp, so the mode is running state that applies
+/// to every call after it.
+///
+/// Only `assistant` records yield tool calls. `api-request-blob` records
+/// replay earlier calls with no `cwd`, and counting them would invent calls.
+struct EventCollector {
+    subagent: bool,
+    mode: Option<String>,
+    events: Vec<AgentEvent>,
+    by_id: HashMap<String, usize>,
+}
+
+impl EventCollector {
+    fn new(subagent: bool) -> Self {
+        Self {
+            subagent,
+            mode: None,
+            events: Vec::new(),
+            by_id: HashMap::new(),
+        }
+    }
+
+    /// Feed one record. Decisions and mode changes are applied whatever
+    /// the window, so a call inside it keeps a decision logged just after.
+    fn observe(&mut self, value: &Value, at: Option<DateTime<Utc>>, in_window: bool) {
+        if let Some(mode) = str_field(value, "permissionMode") {
+            self.mode = Some(mode);
+        }
+        match value.get("type").and_then(|v| v.as_str()) {
+            Some("assistant") if in_window => self.tool_calls(value, at),
+            Some("user") => self.decisions(value),
+            Some("system") if in_window => self.refusal(value, at),
+            _ => {}
+        }
+    }
+
+    fn is_subagent(&self, value: &Value) -> bool {
+        self.subagent
+            || value
+                .get("isSidechain")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
+    }
+
+    fn tool_calls(&mut self, value: &Value, at: Option<DateTime<Utc>>) {
+        let subagent = self.is_subagent(value);
+        let cwd = str_field(value, "cwd");
+        let skill = str_field(value, "attributionSkill");
+        let plugin = str_field(value, "attributionPlugin");
+        let blocks = value.pointer("/message/content").and_then(|c| c.as_array());
+        for block in blocks.into_iter().flatten() {
+            if block.get("type").and_then(|v| v.as_str()) != Some("tool_use") {
+                continue;
+            }
+            let tool = block
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("unknown");
+            let (kind, target) = classify_tool(tool, block.get("input").unwrap_or(&Value::Null));
+            if let Some(id) = block.get("id").and_then(|v| v.as_str()) {
+                self.by_id.insert(id.to_string(), self.events.len());
+            }
+            self.events.push(AgentEvent {
+                at,
+                kind,
+                tool: Some(tool.to_string()),
+                target,
+                cwd: cwd.clone(),
+                subagent,
+                permission_mode: self.mode.clone(),
+                decision: None,
+                mcp_write: false,
+                skill: skill.clone(),
+                plugin: plugin.clone(),
+            });
+        }
+    }
+
+    fn decisions(&mut self, value: &Value) {
+        let decision = value.get("permissionDecision").map(|d| PermissionDecision {
+            allowed: matches!(
+                d.get("decision").and_then(|v| v.as_str()),
+                Some("accept" | "allow")
+            ),
+            source: d
+                .get("source")
+                .and_then(|v| v.as_str())
+                .unwrap_or("unknown")
+                .to_string(),
+        });
+        let mcp_write = value
+            .get("mcpCallNotReadOnly")
+            .is_some_and(|v| !v.is_null() && v.as_bool() != Some(false));
+        if decision.is_none() && !mcp_write {
+            return;
+        }
+        let blocks = value.pointer("/message/content").and_then(|c| c.as_array());
+        for block in blocks.into_iter().flatten() {
+            if block.get("type").and_then(|v| v.as_str()) != Some("tool_result") {
+                continue;
+            }
+            let Some(&i) = block
+                .get("tool_use_id")
+                .and_then(|v| v.as_str())
+                .and_then(|id| self.by_id.get(id))
+            else {
+                continue;
+            };
+            if decision.is_some() {
+                self.events[i].decision = decision.clone();
+            }
+            if mcp_write {
+                self.events[i].mcp_write = true;
+            }
+        }
+    }
+
+    /// Keeps the category only; the explanation is the model's prose.
+    fn refusal(&mut self, value: &Value, at: Option<DateTime<Utc>>) {
+        let Some(category) = str_field(value, "apiRefusalCategory") else {
+            return;
+        };
+        self.events.push(AgentEvent {
+            at,
+            kind: EventKind::Refusal,
+            tool: None,
+            target: Some(category),
+            cwd: str_field(value, "cwd"),
+            subagent: self.is_subagent(value),
+            permission_mode: self.mode.clone(),
+            decision: None,
+            mcp_write: false,
+            skill: None,
+            plugin: None,
+        });
+    }
+}
+
+/// The event kind for a tool, and what it acted on. MCP inputs are left
+/// out: they are message bodies, issue text and the like.
+fn classify_tool(tool: &str, input: &Value) -> (EventKind, Option<String>) {
+    let field = |k: &str| input.get(k).and_then(|v| v.as_str()).map(String::from);
+    match tool {
+        "Bash" => (EventKind::Command, field("command")),
+        "Read" => (EventKind::FileRead, field("file_path")),
+        "Write" => (EventKind::FileWrite, field("file_path")),
+        "Edit" | "MultiEdit" => (EventKind::FileEdit, field("file_path")),
+        "NotebookEdit" => (EventKind::FileEdit, field("notebook_path")),
+        "Glob" | "Grep" => (EventKind::FileSearch, field("path")),
+        "WebFetch" => (EventKind::WebFetch, field("url")),
+        "WebSearch" => (EventKind::WebSearch, field("query")),
+        "Agent" | "Task" => (EventKind::Agent, field("subagent_type")),
+        "Skill" => (EventKind::Skill, field("skill")),
+        t if t.starts_with("mcp__") => (EventKind::Mcp, None),
+        _ => (EventKind::Other, None),
+    }
+}
+
+fn str_field(value: &Value, key: &str) -> Option<String> {
+    value.get(key).and_then(|v| v.as_str()).map(String::from)
+}
+
+/// Events from this session's subagents. Claude Code writes each
+/// subagent's transcript to `<session>/subagents/*.jsonl` beside the
+/// session file. Only the event stream reads them: turns, tokens and the
+/// other counts still cover the main transcript alone.
+fn subagent_events(session_path: &Path, window: Option<&Interval>) -> Vec<AgentEvent> {
+    let dir = session_path.with_extension("").join("subagents");
+    let mut files: Vec<PathBuf> = fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "jsonl"))
+        .collect();
+    files.sort();
+
+    let mut events = Vec::new();
+    for file in files {
+        let Ok(handle) = fs::File::open(&file) else {
+            continue;
+        };
+        let mut collector = EventCollector::new(true);
+        for line in BufReader::new(handle).lines().map_while(|l| l.ok()) {
+            let Ok(value) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
+            let at = value
+                .get("timestamp")
+                .and_then(|v| v.as_str())
+                .and_then(|ts| ts.parse::<DateTime<Utc>>().ok());
+            let in_window = match (window, at) {
+                (None, _) => true,
+                (Some(w), Some(dt)) => w.contains(dt),
+                (Some(_), None) => false,
+            };
+            collector.observe(&value, at, in_window);
+        }
+        events.extend(collector.events);
+    }
+    events
 }
 
 fn extract_file_touch(

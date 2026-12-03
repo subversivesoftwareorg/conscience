@@ -86,6 +86,7 @@ fn make_ai_session(
         agent_dispatches: Vec::new(),
         skill_invocations: Vec::new(),
         launch: Default::default(),
+        events: vec![],
     }
 }
 

@@ -40,6 +40,7 @@ fn make_session_full(
         agent_dispatches: agents,
         skill_invocations: skills,
         launch: Default::default(),
+        events: vec![],
     }
 }
 

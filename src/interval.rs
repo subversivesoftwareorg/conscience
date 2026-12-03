@@ -150,6 +150,7 @@ mod tests {
             agent_dispatches: vec![],
             skill_invocations: vec![],
             launch: Default::default(),
+            events: vec![],
         }
     }
 

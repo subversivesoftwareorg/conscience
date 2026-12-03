@@ -79,6 +79,11 @@ impl CodexParser {
         let mut ended_at: Option<DateTime<Utc>> = None;
         let mut tools_used: HashMap<String, u64> = HashMap::new();
         let mut bash_commands: Vec<String> = Vec::new();
+        let mut events: Vec<AgentEvent> = Vec::new();
+        // Codex's own terms: approval policy (`on-request`, `never`, ...)
+        // and the working directory, both set per turn.
+        let mut approval_policy: Option<String> = None;
+        let mut turn_cwd: Option<String> = None;
         let mut human_turns = 0u64;
         let mut assistant_turns = 0u64;
         // Cumulative usage: (input, output, cached) at the last event seen
@@ -149,6 +154,12 @@ impl CodexParser {
                             .and_then(|v| v.as_str())
                             .map(String::from);
                     }
+                    if let Some(policy) = payload.get("approval_policy").and_then(|v| v.as_str()) {
+                        approval_policy = Some(policy.to_string());
+                    }
+                    if let Some(cwd) = payload.get("cwd").and_then(|v| v.as_str()) {
+                        turn_cwd = Some(cwd.to_string());
+                    }
                 }
                 "response_item" => {
                     if !in_window {
@@ -172,15 +183,39 @@ impl CodexParser {
 
                         *tools_used.entry(tool_name.clone()).or_insert(0) += 1;
 
-                        if tool_name == "exec_command" {
-                            if let Some(args) = item.get("arguments").and_then(|v| v.as_str()) {
-                                if let Ok(args_obj) = serde_json::from_str::<Value>(args) {
-                                    if let Some(cmd) = args_obj.get("cmd").and_then(|v| v.as_str()) {
-                                        bash_commands.push(cmd.to_string());
-                                    }
-                                }
-                            }
+                        let args = item
+                            .get("arguments")
+                            .and_then(|v| v.as_str())
+                            .and_then(|a| serde_json::from_str::<Value>(a).ok())
+                            .unwrap_or(Value::Null);
+                        let command = (tool_name == "exec_command")
+                            .then(|| args.get("cmd").and_then(|v| v.as_str()).map(String::from))
+                            .flatten();
+                        if let Some(cmd) = &command {
+                            bash_commands.push(cmd.clone());
                         }
+                        events.push(AgentEvent {
+                            at: dt_opt,
+                            kind: if command.is_some() {
+                                EventKind::Command
+                            } else {
+                                EventKind::Other
+                            },
+                            tool: Some(tool_name),
+                            target: command,
+                            cwd: args
+                                .get("workdir")
+                                .and_then(|v| v.as_str())
+                                .map(String::from)
+                                .or_else(|| turn_cwd.clone())
+                                .or_else(|| project_path.clone()),
+                            subagent: false,
+                            permission_mode: approval_policy.clone(),
+                            decision: None,
+                            mcp_write: false,
+                            skill: None,
+                            plugin: None,
+                        });
                     }
                 }
                 "event_msg" => {
@@ -241,6 +276,7 @@ impl CodexParser {
             agent_dispatches: Vec::new(),
             skill_invocations: Vec::new(),
             launch: Default::default(),
+            events,
         }))
     }
 }
