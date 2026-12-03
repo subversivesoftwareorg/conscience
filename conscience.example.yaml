@@ -143,9 +143,10 @@ thresholds:
   contribution_concentration_warn: 0.80
   # contribution_concentration_concern: 0.60
 
-  # AI:Human turn ratio before flagging
-  # ai_dependency_concern: 3.0
-  # ai_dependency_info: 2.0
+  # AI:Human turn ratio before flagging: assistant responses per human
+  # prompt (one per API response, however many content blocks it has)
+  # ai_dependency_concern: 4.3
+  # ai_dependency_info: 2.2
 
   # Security thresholds
   # tokens_per_file_warn: 100000    # output tokens per file touched
