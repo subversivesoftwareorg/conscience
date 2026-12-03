@@ -44,6 +44,7 @@ fn make_session_at(
         agent_dispatches: Vec::new(),
         skill_invocations: Vec::new(),
         launch: Default::default(),
+        events: vec![],
     }
 }
 

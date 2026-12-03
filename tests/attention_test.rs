@@ -37,6 +37,7 @@ fn session(id: &str, project: &str, prompts: &[(i64, Option<i64>)]) -> AiSession
         agent_dispatches: Vec::new(),
         skill_invocations: Vec::new(),
         launch: Default::default(),
+        events: vec![],
     }
 }
 

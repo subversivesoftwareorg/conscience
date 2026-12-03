@@ -102,6 +102,87 @@ pub struct AiSession {
     /// automation be told apart from a person at a terminal.
     #[serde(default)]
     pub launch: Launch,
+    /// Every tool call and refusal, in the order they happened, subagents
+    /// included. The security detectors read this. The other fields above
+    /// summarize the same session for velocity, energy and attention.
+    #[serde(default)]
+    pub events: Vec<AgentEvent>,
+}
+
+/// One thing the agent did: a tool call, or a refusal by the model.
+///
+/// Order matters to the security detectors: "fetched a page, then read a
+/// key" is not the same session as the reverse. So do who allowed the call
+/// and the permission mode it ran under.
+///
+/// `target` holds the command, path or URL, like `bash_commands` and
+/// `files_touched` do. It stays in memory for local evidence and is never
+/// written to snapshots or sent by `push`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AgentEvent {
+    pub at: Option<DateTime<Utc>>,
+    pub kind: EventKind,
+    /// The tool's name as logged, e.g. `Bash` or `mcp__linear__save_issue`.
+    /// `None` for a refusal.
+    pub tool: Option<String>,
+    /// What the call acted on: the command, file path, URL, search query,
+    /// subagent type or skill. For a refusal, its category. `None` for MCP
+    /// calls, whose inputs are message and document content.
+    pub target: Option<String>,
+    /// Working directory the call ran from.
+    pub cwd: Option<String>,
+    /// Made by a subagent rather than the main session.
+    #[serde(default)]
+    pub subagent: bool,
+    /// Permission mode in force when the call was made, e.g. `default`,
+    /// `acceptEdits`, `bypassPermissions`.
+    pub permission_mode: Option<String>,
+    /// Whether the call was allowed and who decided. `None` when the log
+    /// recorded no decision.
+    pub decision: Option<PermissionDecision>,
+    /// The MCP tool declared that it is not read-only.
+    #[serde(default)]
+    pub mcp_write: bool,
+    /// Skill active when the call was made.
+    pub skill: Option<String>,
+    /// Plugin the active skill came from.
+    pub plugin: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum EventKind {
+    Command,
+    FileRead,
+    FileWrite,
+    FileEdit,
+    /// Glob and Grep: looking across files rather than at one.
+    FileSearch,
+    WebFetch,
+    WebSearch,
+    Mcp,
+    /// A subagent dispatch.
+    Agent,
+    Skill,
+    /// The model declined; `target` holds the category, e.g. `cyber`.
+    Refusal,
+    Other,
+}
+
+/// Claude Code's record of whether a tool call was allowed.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PermissionDecision {
+    pub allowed: bool,
+    /// Who decided, as logged: `config` (settings or permission mode),
+    /// `user_temporary` (a person approved it), `hook`.
+    pub source: String,
+}
+
+impl PermissionDecision {
+    /// A person approved or rejected this call at a prompt.
+    pub fn by_person(&self) -> bool {
+        self.source.starts_with("user")
+    }
 }
 
 /// Launch metadata Claude Code records on each session.
