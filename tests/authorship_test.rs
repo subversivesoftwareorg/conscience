@@ -45,6 +45,7 @@ fn make_session_at(
         skill_invocations: Vec::new(),
         launch: Default::default(),
         events: vec![],
+        subagent_usage: vec![],
     }
 }
 

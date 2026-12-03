@@ -277,6 +277,7 @@ impl CodexParser {
             skill_invocations: Vec::new(),
             launch: Default::default(),
             events,
+            subagent_usage: Vec::new(),
         }))
     }
 }

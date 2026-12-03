@@ -25,6 +25,7 @@ fn session_with(model: &str, input: u64, output: u64, cache_create: u64, cache_r
         skill_invocations: vec![],
         launch: Default::default(),
         events: vec![],
+        subagent_usage: vec![],
     }
 }
 
@@ -266,4 +267,51 @@ fn gpt5_and_gpt6_use_an_explicitly_assumed_tier() {
     }
     // Existing GPT-4 handling is untouched.
     assert_eq!(resolve_coefficients("gpt-4o", &overrides).tier, "large");
+}
+
+#[test]
+fn subagents_are_priced_at_their_own_model_and_counted_as_runs() {
+    let mut s = session_with("claude-opus-5-5", 1_000, 10_000, 0, 100_000);
+    let sub_tokens = TokenUsage { input: 500, output: 4_000, cache_creation: 0, cache_read: 50_000 };
+    s.subagent_usage = vec![SubagentUsage {
+        model: "claude-sonnet-5-5".into(),
+        runs: 3,
+        tokens: sub_tokens.clone(),
+    }];
+
+    let none = BTreeMap::new();
+    let opus = resolve_coefficients("claude-opus-5-5", &none);
+    let sonnet = resolve_coefficients("claude-sonnet-5-5", &none);
+    assert_ne!(
+        opus.wh_per_1k_output, sonnet.wh_per_1k_output,
+        "the test needs distinct tiers"
+    );
+    let main_wh = estimate_session_energy(&s, &opus).total_wh;
+    let sub_wh = estimate_session_energy(
+        &session_with("claude-sonnet-5-5", 500, 4_000, 0, 50_000),
+        &sonnet,
+    )
+    .total_wh;
+
+    let est = estimate_total_energy(&[s.clone()], &EnergyConfig::default());
+    assert!((est.total_wh - (main_wh + sub_wh)).abs() < 1e-9);
+    assert!((est.subagent_wh - sub_wh).abs() < 1e-9);
+    assert_eq!(est.subagent_runs, 3);
+    assert!(
+        (est.blended_wh_per_1k_output - est.total_wh / 14.0).abs() < 1e-9,
+        "14K output tokens in all"
+    );
+
+    let row = |m: &str| est.per_model.iter().find(|r| r.model == m).unwrap();
+    let runs = |m: &str| (row(m).sessions, row(m).subagent_runs);
+    assert_eq!(runs("claude-opus-5-5"), (1, 0));
+    assert_eq!(runs("claude-sonnet-5-5"), (0, 3));
+    assert_eq!(row("claude-sonnet-5-5").tokens, sub_tokens);
+
+    // Per-session figures include subagents, so they add up to the total.
+    assert!((est.per_session[0].total_wh - est.total_wh).abs() < 1e-9);
+    assert!((est.per_session[0].subagent_wh - sub_wh).abs() < 1e-9);
+    assert!((session_energy(&s, &none).total_wh - est.total_wh).abs() < 1e-9);
+    let (low, high) = est.uncertainty_range;
+    assert!(low < est.total_wh && est.total_wh < high);
 }

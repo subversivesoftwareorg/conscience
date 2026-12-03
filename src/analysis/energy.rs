@@ -1,4 +1,4 @@
-use crate::ai_tools::models::{AiSession, TokenUsage};
+use crate::ai_tools::models::{AiSession, SubagentUsage, TokenUsage};
 use crate::ethics::manifest::{EnergyConfig, EnergyOverride};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -47,13 +47,22 @@ pub struct SessionEnergy {
     pub low_wh: f64,
     #[serde(default)]
     pub high_wh: f64,
+    /// The part of `total_wh` from this session's subagents, each priced at
+    /// its own model. Their components are included in the fields above;
+    /// `model` and `tier` describe the main transcript.
+    #[serde(default)]
+    pub subagent_wh: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModelEnergy {
     pub model: String,
     pub tier: String,
+    /// Sessions whose main transcript ran on this model.
     pub sessions: u64,
+    /// Subagent transcripts that ran on this model.
+    #[serde(default)]
+    pub subagent_runs: u64,
     pub total_wh: f64,
     /// The tier's band; `low_wh`/`high_wh` are the model's actual range.
     pub uncertainty_pct: f64,
@@ -78,6 +87,11 @@ pub struct EnergyEstimate {
     /// The part of `total_wh` that rests on the cache-read coefficient.
     #[serde(default)]
     pub cache_read_wh: f64,
+    /// The part of `total_wh` from subagents, and how many transcripts.
+    #[serde(default)]
+    pub subagent_wh: f64,
+    #[serde(default)]
+    pub subagent_runs: u64,
     pub co2_kg: Option<f64>,
     pub grid_carbon_intensity: Option<f64>,
     pub water_liters: Option<f64>,
@@ -188,8 +202,18 @@ pub fn resolve_coefficients(
     build_coefficients(0.20, 1.0, 200.0, "unknown", "Blended estimate (model not in coefficient table)")
 }
 
-pub fn estimate_session_energy(session: &AiSession, coefficients: &EnergyCoefficients) -> SessionEnergy {
-    let t = &session.tokens;
+/// Energy for one block of tokens at one model's coefficients.
+struct Priced {
+    input_wh: f64,
+    output_wh: f64,
+    cache_create_wh: f64,
+    cache_read_wh: f64,
+    total_wh: f64,
+    low_wh: f64,
+    high_wh: f64,
+}
+
+fn price(t: &TokenUsage, coefficients: &EnergyCoefficients) -> Priced {
     let input_wh = t.input as f64 * coefficients.wh_per_1k_input / 1000.0;
     let output_wh = t.output as f64 * coefficients.wh_per_1k_output / 1000.0;
     let cache_create_wh = t.cache_creation as f64 * coefficients.wh_per_1k_cache_create / 1000.0;
@@ -200,18 +224,99 @@ pub fn estimate_session_energy(session: &AiSession, coefficients: &EnergyCoeffic
     let tier_band = coefficients.uncertainty_pct / 100.0;
     let banded = input_wh + output_wh + cache_create_wh;
 
-    SessionEnergy {
-        session_id: session.session_id.clone(),
-        model: session.model.clone().unwrap_or_else(|| "(unknown)".to_string()),
-        tier: coefficients.tier.clone(),
+    Priced {
         input_wh,
         output_wh,
         cache_create_wh,
         cache_read_wh,
         total_wh: banded + cache_read_wh,
-        uncertainty_pct: coefficients.uncertainty_pct,
         low_wh: banded * (1.0 - tier_band).max(0.0) + cache_read_wh * CACHE_READ_BAND.0,
         high_wh: banded * (1.0 + tier_band) + cache_read_wh * CACHE_READ_BAND.1,
+    }
+}
+
+/// The main transcript's energy at the given coefficients. Use
+/// `session_energy` for a session's full figure, subagents included.
+pub fn estimate_session_energy(
+    session: &AiSession,
+    coefficients: &EnergyCoefficients,
+) -> SessionEnergy {
+    let p = price(&session.tokens, coefficients);
+    SessionEnergy {
+        session_id: session.session_id.clone(),
+        model: session
+            .model
+            .clone()
+            .unwrap_or_else(|| "(unknown)".to_string()),
+        tier: coefficients.tier.clone(),
+        input_wh: p.input_wh,
+        output_wh: p.output_wh,
+        cache_create_wh: p.cache_create_wh,
+        cache_read_wh: p.cache_read_wh,
+        total_wh: p.total_wh,
+        uncertainty_pct: coefficients.uncertainty_pct,
+        low_wh: p.low_wh,
+        high_wh: p.high_wh,
+        subagent_wh: 0.0,
+    }
+}
+
+impl SessionEnergy {
+    fn add_subagent(&mut self, p: &Priced) {
+        self.input_wh += p.input_wh;
+        self.output_wh += p.output_wh;
+        self.cache_create_wh += p.cache_create_wh;
+        self.cache_read_wh += p.cache_read_wh;
+        self.total_wh += p.total_wh;
+        self.low_wh += p.low_wh;
+        self.high_wh += p.high_wh;
+        self.subagent_wh += p.total_wh;
+    }
+}
+
+/// Each subagent model's usage, priced at that model's coefficients.
+fn subagent_parts<'a>(
+    session: &'a AiSession,
+    overrides: &BTreeMap<String, EnergyOverride>,
+) -> Vec<(&'a SubagentUsage, EnergyCoefficients, Priced)> {
+    session
+        .subagent_usage
+        .iter()
+        .map(|u| {
+            let c = resolve_coefficients(&u.model, overrides);
+            let p = price(&u.tokens, &c);
+            (u, c, p)
+        })
+        .collect()
+}
+
+/// One session's energy: the main transcript at its model's coefficients,
+/// plus each subagent at its own model's.
+pub fn session_energy(
+    session: &AiSession,
+    overrides: &BTreeMap<String, EnergyOverride>,
+) -> SessionEnergy {
+    let coefficients =
+        resolve_coefficients(session.model.as_deref().unwrap_or("(unknown)"), overrides);
+    let mut se = estimate_session_energy(session, &coefficients);
+    for (_, _, p) in subagent_parts(session, overrides) {
+        se.add_subagent(&p);
+    }
+    se
+}
+
+fn model_row(model: &str, coefficients: &EnergyCoefficients) -> ModelEnergy {
+    ModelEnergy {
+        model: model.to_string(),
+        tier: coefficients.tier.clone(),
+        sessions: 0,
+        subagent_runs: 0,
+        total_wh: 0.0,
+        uncertainty_pct: coefficients.uncertainty_pct,
+        tokens: TokenUsage::default(),
+        low_wh: 0.0,
+        high_wh: 0.0,
+        cache_read_wh: 0.0,
     }
 }
 
@@ -222,45 +327,54 @@ pub fn estimate_total_energy(sessions: &[AiSession], config: &EnergyConfig) -> E
     let mut low_wh = 0.0;
     let mut high_wh = 0.0;
     let mut cache_read_wh = 0.0;
+    let mut subagent_wh = 0.0;
+    let mut subagent_runs = 0u64;
     let mut total_output_tokens = 0u64;
     let mut excluded_sessions = 0u64;
 
     for session in sessions {
+        // Subagents are dispatched by the main model, so a session it
+        // produced nothing in has none worth counting either.
         if session.model.is_none() || session.tokens.total() == 0 {
             excluded_sessions += 1;
             continue;
         }
         let model_name = session.model.clone().unwrap_or_else(|| "(unknown)".to_string());
         let coefficients = resolve_coefficients(&model_name, &config.overrides);
-        let se = estimate_session_energy(session, &coefficients);
+        let mut se = estimate_session_energy(session, &coefficients);
 
-        total_wh += se.total_wh;
-        low_wh += se.low_wh;
-        high_wh += se.high_wh;
-        cache_read_wh += se.cache_read_wh;
-        total_output_tokens += session.tokens.output;
-
-        let entry = by_model.entry(model_name.clone()).or_insert_with(|| ModelEnergy {
-            model: model_name.clone(),
-            tier: coefficients.tier.clone(),
-            sessions: 0,
-            total_wh: 0.0,
-            uncertainty_pct: coefficients.uncertainty_pct,
-            tokens: TokenUsage::default(),
-            low_wh: 0.0,
-            high_wh: 0.0,
-            cache_read_wh: 0.0,
-        });
+        let entry = by_model
+            .entry(model_name.clone())
+            .or_insert_with(|| model_row(&model_name, &coefficients));
         entry.sessions += 1;
         entry.total_wh += se.total_wh;
         entry.low_wh += se.low_wh;
         entry.high_wh += se.high_wh;
         entry.cache_read_wh += se.cache_read_wh;
-        entry.tokens.input += session.tokens.input;
-        entry.tokens.output += session.tokens.output;
-        entry.tokens.cache_creation += session.tokens.cache_creation;
-        entry.tokens.cache_read += session.tokens.cache_read;
+        entry.tokens.add(&session.tokens);
+        total_output_tokens += session.tokens.output;
 
+        // Each subagent model gets its own row, at its own coefficients.
+        for (usage, c, p) in subagent_parts(session, &config.overrides) {
+            se.add_subagent(&p);
+            let entry = by_model
+                .entry(usage.model.clone())
+                .or_insert_with(|| model_row(&usage.model, &c));
+            entry.subagent_runs += usage.runs;
+            entry.total_wh += p.total_wh;
+            entry.low_wh += p.low_wh;
+            entry.high_wh += p.high_wh;
+            entry.cache_read_wh += p.cache_read_wh;
+            entry.tokens.add(&usage.tokens);
+            total_output_tokens += usage.tokens.output;
+            subagent_wh += p.total_wh;
+            subagent_runs += usage.runs;
+        }
+
+        total_wh += se.total_wh;
+        low_wh += se.low_wh;
+        high_wh += se.high_wh;
+        cache_read_wh += se.cache_read_wh;
         per_session.push(se);
     }
 
@@ -292,6 +406,8 @@ pub fn estimate_total_energy(sessions: &[AiSession], config: &EnergyConfig) -> E
         blended_wh_per_1k_output,
         uncertainty_range,
         cache_read_wh,
+        subagent_wh,
+        subagent_runs,
         co2_kg,
         grid_carbon_intensity: config.grid_carbon_intensity,
         water_liters,
@@ -300,6 +416,7 @@ pub fn estimate_total_energy(sessions: &[AiSession], config: &EnergyConfig) -> E
             "Estimates based on Jegham et al. 2025, mdodkins 2026, Patterson et al. 2025. \
             Cache writes and reads are {}\u{00d7} and {}\u{00d7} the tier's input coefficient: {}; \
             the cache-read component carries a \u{00d7}\u{2153}\u{2013}\u{00d7}3 band in the range. \
+            Tokens are counted once per API response; subagents are priced at their own model. \
             Water: Li et al. 2023. No provider publishes official per-model energy or water data.",
             CACHE_WRITE_RATIO, CACHE_READ_RATIO, CACHE_SOURCE_NOTE
         ),

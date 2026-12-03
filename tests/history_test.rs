@@ -274,3 +274,15 @@ fn load_reads_saved_snapshots_within_the_window() {
 
     std::fs::remove_dir_all(&root).ok();
 }
+
+#[test]
+fn energy_per_token_counts_subagent_output_when_the_snapshot_has_it() {
+    // Old snapshot: 1000 Wh over 100K main output tokens, no subagent metric.
+    let old = Entry::from_snapshot(&week("old", 7, 4.0, 4.0, 1000.0, 100_000.0, vec![], "cfg"));
+    // New snapshot: energy doubled because subagents now count, and so do their tokens.
+    let mut snap = week("new", 0, 4.0, 4.0, 2000.0, 100_000.0, vec![], "cfg");
+    snap.metrics.push(m("ai.subagent_output_tokens", 100_000.0));
+    let c = compare(&old, &Entry::from_snapshot(&snap));
+    let text = c.readings.join("\n");
+    assert!(text.contains("~10.00 to ~10.00 Wh"), "{}", text);
+}

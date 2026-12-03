@@ -38,6 +38,7 @@ fn session(id: &str, project: &str, prompts: &[(i64, Option<i64>)]) -> AiSession
         skill_invocations: Vec::new(),
         launch: Default::default(),
         events: vec![],
+        subagent_usage: vec![],
     }
 }
 

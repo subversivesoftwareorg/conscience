@@ -41,6 +41,7 @@ fn make_session_full(
         skill_invocations: skills,
         launch: Default::default(),
         events: vec![],
+        subagent_usage: vec![],
     }
 }
 
@@ -128,4 +129,28 @@ fn retro_includes_energy_estimate() {
     let sessions = vec![simple_session("s1", "/p/a", 100_000, 200_000)];
     let retro = analyze_token_retro(&sessions);
     assert!(retro.total_energy_wh > 0.0);
+}
+
+#[test]
+fn retro_session_energy_includes_subagents_and_adds_up() {
+    let mut with_subagents = simple_session("a", "/p/a", 10_000, 50_000);
+    with_subagents.model = Some("claude-opus-5-5".into());
+    with_subagents.subagent_usage = vec![SubagentUsage {
+        model: "claude-sonnet-5-5".into(),
+        runs: 2,
+        tokens: TokenUsage {
+            input: 1_000,
+            output: 5_000,
+            cache_creation: 0,
+            cache_read: 0,
+        },
+    }];
+    let mut plain = with_subagents.clone();
+    plain.subagent_usage.clear();
+
+    let retro = analyze_token_retro(&[with_subagents]);
+    let alone = analyze_token_retro(&[plain]);
+    assert!(retro.per_session[0].energy_wh > alone.per_session[0].energy_wh);
+    let sum: f64 = retro.per_session.iter().map(|p| p.energy_wh).sum();
+    assert!((sum - retro.total_energy_wh).abs() < 1e-9);
 }

@@ -7,7 +7,7 @@ use crate::interval::Interval;
 use crate::project::ProjectScope;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -205,12 +205,9 @@ impl ClaudeCodeParser {
         let reader = BufReader::new(file);
 
         let mut human_turns = 0u64;
-        let mut assistant_turns = 0u64;
         let mut machine_turns = 0u64;
-        let mut input_tokens = 0u64;
-        let mut output_tokens = 0u64;
-        let mut cache_creation = 0u64;
-        let mut cache_read = 0u64;
+        // Assistant turns and tokens, counted once per API response.
+        let mut responses = ResponseUsage::default();
         let mut tools_used: HashMap<String, u64> = HashMap::new();
         let mut files_touched: Vec<FileTouched> = Vec::new();
         let mut files_seen: HashSet<String> = HashSet::new();
@@ -340,9 +337,6 @@ impl ClaudeCodeParser {
                     if value.get("isSidechain").and_then(|v| v.as_bool()).unwrap_or(false) {
                         continue;
                     }
-                    if in_window {
-                        assistant_turns += 1;
-                    }
 
                     let msg = value.get("message").unwrap_or(&Value::Null);
 
@@ -361,18 +355,7 @@ impl ClaudeCodeParser {
                         continue;
                     }
 
-                    if let Some(usage) = msg.get("usage") {
-                        input_tokens += usage.get("input_tokens").and_then(|v| v.as_u64()).unwrap_or(0);
-                        output_tokens += usage.get("output_tokens").and_then(|v| v.as_u64()).unwrap_or(0);
-                        cache_creation += usage
-                            .get("cache_creation_input_tokens")
-                            .and_then(|v| v.as_u64())
-                            .unwrap_or(0);
-                        cache_read += usage
-                            .get("cache_read_input_tokens")
-                            .and_then(|v| v.as_u64())
-                            .unwrap_or(0);
-                    }
+                    responses.record(msg);
 
                     if let Some(content) = msg.get("content").and_then(|v| v.as_array()) {
                         for block in content {
@@ -430,13 +413,14 @@ impl ClaudeCodeParser {
         }
 
         let mut events = collector.events;
-        let from_subagents = subagent_events(path, window);
-        if !from_subagents.is_empty() {
-            events.extend(from_subagents);
+        let subagents = read_subagents(path, window);
+        if !subagents.events.is_empty() {
+            events.extend(subagents.events);
             // Subagents run inside the session, so interleave by time. The
             // sort is stable: calls with equal times keep their file order.
             events.sort_by_key(|e| e.at);
         }
+        let assistant_turns = responses.count();
 
         Ok(Some(AiSession {
             tool: AiTool::ClaudeCode,
@@ -452,12 +436,7 @@ impl ClaudeCodeParser {
                 machine: machine_turns,
                 total: human_turns + assistant_turns,
             },
-            tokens: TokenUsage {
-                input: input_tokens,
-                output: output_tokens,
-                cache_creation,
-                cache_read,
-            },
+            tokens: responses.total(),
             tools_used,
             files_touched,
             bash_commands,
@@ -468,6 +447,7 @@ impl ClaudeCodeParser {
             skill_invocations,
             launch,
             events,
+            subagent_usage: subagents.usage,
         }))
     }
 }
@@ -678,11 +658,86 @@ fn str_field(value: &Value, key: &str) -> Option<String> {
     value.get(key).and_then(|v| v.as_str()).map(String::from)
 }
 
-/// Events from this session's subagents. Claude Code writes each
-/// subagent's transcript to `<session>/subagents/*.jsonl` beside the
-/// session file. Only the event stream reads them: turns, tokens and the
-/// other counts still cover the main transcript alone.
-fn subagent_events(session_path: &Path, window: Option<&Interval>) -> Vec<AgentEvent> {
+/// Tokens and assistant turns, counted once per API response.
+///
+/// Claude Code writes one assistant record per content block (thinking,
+/// text, each tool call), and every record of a response repeats that
+/// response's full `usage`. Summing per record counted tokens about three
+/// times over. Responses are keyed by `message.id`; the last record of a
+/// response wins, so usage that grows while streaming counts at its final
+/// value. Records without an id count on their own.
+#[derive(Default)]
+struct ResponseUsage {
+    by_id: HashMap<String, (Option<String>, TokenUsage)>,
+    without_id: Vec<(Option<String>, TokenUsage)>,
+}
+
+impl ResponseUsage {
+    /// Record one assistant `message`.
+    fn record(&mut self, msg: &Value) {
+        let usage = msg.get("usage").unwrap_or(&Value::Null);
+        let count = |k: &str| usage.get(k).and_then(|v| v.as_u64()).unwrap_or(0);
+        let tokens = TokenUsage {
+            input: count("input_tokens"),
+            output: count("output_tokens"),
+            cache_creation: count("cache_creation_input_tokens"),
+            cache_read: count("cache_read_input_tokens"),
+        };
+        // `<synthetic>` marks messages Claude Code made itself; no model ran.
+        let model = msg
+            .get("model")
+            .and_then(|v| v.as_str())
+            .filter(|m| *m != "<synthetic>")
+            .map(String::from);
+        match msg.get("id").and_then(|v| v.as_str()) {
+            Some(id) => {
+                self.by_id.insert(id.to_string(), (model, tokens));
+            }
+            None => self.without_id.push((model, tokens)),
+        }
+    }
+
+    fn responses(&self) -> impl Iterator<Item = &(Option<String>, TokenUsage)> {
+        self.by_id.values().chain(self.without_id.iter())
+    }
+
+    /// Assistant turns: one per response.
+    fn count(&self) -> u64 {
+        (self.by_id.len() + self.without_id.len()) as u64
+    }
+
+    fn total(&self) -> TokenUsage {
+        let mut total = TokenUsage::default();
+        for (_, tokens) in self.responses() {
+            total.add(tokens);
+        }
+        total
+    }
+
+    /// Usage per model; responses with no model are left out.
+    fn by_model(&self) -> BTreeMap<String, TokenUsage> {
+        let mut out: BTreeMap<String, TokenUsage> = BTreeMap::new();
+        for (model, tokens) in self.responses() {
+            if let Some(m) = model {
+                out.entry(m.clone()).or_default().add(tokens);
+            }
+        }
+        out
+    }
+}
+
+/// What a session's subagents did and used.
+#[derive(Default)]
+struct Subagents {
+    events: Vec<AgentEvent>,
+    usage: Vec<SubagentUsage>,
+}
+
+/// Read this session's subagent transcripts. Claude Code writes each one
+/// to `<session>/subagents/*.jsonl` beside the session file. Their calls
+/// join the event stream; their tokens are kept per model for energy.
+/// Turns and `tokens` still cover the main transcript alone.
+fn read_subagents(session_path: &Path, window: Option<&Interval>) -> Subagents {
     let dir = session_path.with_extension("").join("subagents");
     let mut files: Vec<PathBuf> = fs::read_dir(&dir)
         .into_iter()
@@ -693,12 +748,14 @@ fn subagent_events(session_path: &Path, window: Option<&Interval>) -> Vec<AgentE
         .collect();
     files.sort();
 
-    let mut events = Vec::new();
+    let mut out = Subagents::default();
+    let mut by_model: BTreeMap<String, SubagentUsage> = BTreeMap::new();
     for file in files {
         let Ok(handle) = fs::File::open(&file) else {
             continue;
         };
         let mut collector = EventCollector::new(true);
+        let mut responses = ResponseUsage::default();
         for line in BufReader::new(handle).lines().map_while(|l| l.ok()) {
             let Ok(value) = serde_json::from_str::<Value>(&line) else {
                 continue;
@@ -713,10 +770,27 @@ fn subagent_events(session_path: &Path, window: Option<&Interval>) -> Vec<AgentE
                 (Some(_), None) => false,
             };
             collector.observe(&value, at, in_window);
+            if in_window && value.get("type").and_then(|v| v.as_str()) == Some("assistant") {
+                responses.record(value.get("message").unwrap_or(&Value::Null));
+            }
         }
-        events.extend(collector.events);
+        out.events.extend(collector.events);
+        for (model, tokens) in responses.by_model() {
+            if tokens.total() == 0 {
+                continue;
+            }
+            let entry = by_model
+                .entry(model.clone())
+                .or_insert_with(|| SubagentUsage {
+                    model,
+                    ..Default::default()
+                });
+            entry.runs += 1;
+            entry.tokens.add(&tokens);
+        }
     }
-    events
+    out.usage = by_model.into_values().collect();
+    out
 }
 
 fn extract_file_touch(
