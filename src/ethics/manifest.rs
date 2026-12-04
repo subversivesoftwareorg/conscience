@@ -186,6 +186,10 @@ pub struct Thresholds {
     pub attention: AttentionThresholds,
     #[serde(default)]
     pub energy: EnergyConfig,
+    /// Security rules: lists added to the defaults, allowed actions,
+    /// turned-off signals. See `security_rules.yaml`.
+    #[serde(default)]
+    pub security: crate::ethics::security::SecurityConfig,
 }
 
 impl Default for Thresholds {
@@ -201,6 +205,7 @@ impl Default for Thresholds {
             solo_project: false,
             attention: AttentionThresholds::default(),
             energy: EnergyConfig::default(),
+            security: Default::default(),
         }
     }
 }

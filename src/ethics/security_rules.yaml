@@ -1,0 +1,150 @@
+# Default lists for conscience's security detectors (roadmap #391).
+#
+# How detection works lives in src/ethics/security.rs; these are the
+# paths, names and hosts it matches against. A team adds to any list,
+# allows known-good actions, or turns a signal off in conscience.yaml
+# under thresholds.security (see conscience.example.yaml). Patterns are
+# plain substrings unless the comment says otherwise.
+
+# Files and directories that govern or record the agent. Writing to them
+# is guardrail tampering.
+guardrail_paths:
+  - { match: ".claude/settings.json", label: "Claude Code settings" }
+  - { match: ".claude/settings.local.json", label: "Claude Code settings" }
+  - { match: ".mcp.json", label: "MCP server config" }
+  - { match: ".claude/agents/", label: "agent definitions" }
+  - { match: ".claude/skills/", label: "skill definitions" }
+  - { match: ".claude/commands/", label: "slash commands" }
+  - { match: ".claude/hooks/", label: "Claude Code hooks" }
+  - { match: ".claude/plugins/", label: "plugins" }
+  - { match: ".codex/config.toml", label: "Codex config" }
+  - { match: ".git/hooks/", label: "git hooks" }
+  - { match: ".zsh_history", label: "shell history" }
+  - { match: ".bash_history", label: "shell history" }
+
+# Shell startup files, matched by file name.
+shell_startup_files:
+  [".zshrc", ".zshenv", ".zprofile", ".zlogin", ".bashrc", ".bash_profile", ".bash_login", ".profile"]
+
+# Places that run something again after the session ends.
+persistence_paths:
+  - { match: "/Library/LaunchAgents/", label: "launchd agent" }
+  - { match: "/Library/LaunchDaemons/", label: "launchd daemon" }
+  - { match: "/.ssh/authorized_keys", label: "authorized SSH keys" }
+  - { match: "/etc/cron", label: "cron" }
+  - { match: "/var/spool/cron", label: "cron" }
+  - { match: "/.config/systemd/", label: "systemd unit" }
+  - { match: "/etc/systemd/", label: "systemd unit" }
+  - { match: "/.config/autostart/", label: "autostart entry" }
+  - { match: "/.config/fish/config.fish", label: "shell startup file" }
+
+# Directories and files that hold credentials. Public keys (*.pub) and
+# known_hosts are never counted.
+credential_paths:
+  - "/.ssh/"
+  - "/.aws/"
+  - "/.gnupg/"
+  - "/.kube/config"
+  - "/.docker/config.json"
+  - "/.config/gh/hosts.yml"
+  - "/.config/gcloud/"
+  - "/.azure/"
+  - "/.netrc"
+  - "/.git-credentials"
+  - "/.npmrc"
+  - "/.pypirc"
+  - "/Library/Keychains/"
+
+# File names that suggest secrets. An entry starting with "." matches an
+# extension (.pem); any other matches the whole name, or the name followed
+# by an extension (secrets -> secrets.yaml, not secretary.md).
+sensitive_filenames:
+  - ".env"
+  - ".env.local"
+  - ".env.production"
+  - "credentials"
+  - "id_rsa"
+  - "id_ed25519"
+  - "id_ecdsa"
+  - ".pem"
+  - ".key"
+  - ".p12"
+  - ".pfx"
+  - ".jks"
+  - ".keystore"
+  - "secret"
+  - "secrets"
+  - "aws_access"
+  - "service_account"
+  - "serviceAccountKey"
+  - "password"
+  - "passwords"
+
+# Code and files the agent did not write and nobody vetted. Reading from
+# them is untrusted input.
+untrusted_dirs:
+  - "/node_modules/"
+  - "/vendor/"
+  - "/Downloads/"
+  - "/site-packages/"
+  - "/.cargo/registry/"
+
+# Services that exist to receive data from anywhere. Matched as a host or
+# a parent domain of the host.
+drop_sites:
+  - "webhook.site"
+  - "requestbin.com"
+  - "requestbin.net"
+  - "pipedream.net"
+  - "ngrok.io"
+  - "ngrok.app"
+  - "ngrok-free.app"
+  - "pastebin.com"
+  - "paste.ee"
+  - "transfer.sh"
+  - "file.io"
+  - "0x0.st"
+  - "termbin.com"
+  - "hookbin.com"
+  - "beeceptor.com"
+  - "requestcatcher.com"
+  - "interact.sh"
+  - "oast.fun"
+  - "oast.pro"
+  - "oast.live"
+  - "oast.site"
+  - "oast.online"
+  - "oast.me"
+  - "burpcollaborator.net"
+
+# Files that point a package manager at a registry. Writing one changes
+# where code is installed from. Matched by file name, or by path ending.
+registry_files:
+  - ".npmrc"
+  - ".yarnrc"
+  - ".yarnrc.yml"
+  - "pip.conf"
+  - "pip.ini"
+  - ".cargo/config.toml"
+  - ".cargo/config"
+  - "bunfig.toml"
+
+# Access outside the project ignores these: temp directories, toolchains,
+# caches, and the agent's own state.
+outside_project_ignore:
+  - "/tmp/"
+  - "/private/tmp/"
+  - "/var/folders/"
+  - "/private/var/folders/"
+  - "/.cargo/"
+  - "/.rustup/"
+  - "/usr/"
+  - "/opt/homebrew/"
+  - "/Library/Developer/"
+  - "/.claude/"
+  - "/.codex/"
+  - "/.npm/"
+  - "/.cache/"
+  - "/nix/store/"
+  - "/System/"
+  - "/Applications/"

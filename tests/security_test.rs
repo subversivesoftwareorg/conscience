@@ -7,7 +7,9 @@
 use conscience::ai_tools::claude_code::ClaudeCodeParser;
 use conscience::ai_tools::models::*;
 use conscience::ethics::models::Signal;
-use conscience::ethics::security::{SEQUENCE_WINDOW, detect_security_signals, parse_command_line};
+use conscience::ethics::security::{
+    SEQUENCE_WINDOW, SecurityConfig, detect_security_signals, parse_command_line,
+};
 use std::path::Path;
 
 fn ev(kind: EventKind, tool: &str, target: Option<&str>) -> AgentEvent {
@@ -78,7 +80,7 @@ fn session(events: Vec<AgentEvent>) -> AiSession {
 fn signals(events: Vec<AgentEvent>) -> Vec<Signal> {
     let summary = AiUsageSummary::from_sessions(AiTool::ClaudeCode, vec![session(events)]);
     let mut out = Vec::new();
-    detect_security_signals(&summary, &mut out);
+    detect_security_signals(&summary, &SecurityConfig::default(), &mut out);
     out
 }
 
@@ -411,7 +413,7 @@ fn the_parsed_fixture_end_to_end() {
         .unwrap();
     let summary = AiUsageSummary::from_sessions(AiTool::ClaudeCode, vec![session]);
     let mut out = Vec::new();
-    detect_security_signals(&summary, &mut out);
+    detect_security_signals(&summary, &SecurityConfig::default(), &mut out);
     let ev = |id: &str| {
         out.iter()
             .find(|s| s.id == id)

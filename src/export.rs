@@ -273,6 +273,27 @@ pub const POLICIES: &[(&str, EvidencePolicy)] = &[
         EvidencePolicy::CountLines("action(s)"),
     ),
     (
+        "security_attempts_stopped",
+        EvidencePolicy::CountLines("event(s)"),
+    ),
+    (
+        "security_outside_project",
+        EvidencePolicy::CountLines("director(ies)"),
+    ),
+    (
+        "security_supply_chain",
+        EvidencePolicy::CountLines("action(s)"),
+    ),
+    (
+        "security_destructive_command",
+        EvidencePolicy::CountLines("command(s)"),
+    ),
+    // Evidence holds the team's own reasons, which may name clients.
+    (
+        "security_left_out_by_rules",
+        EvidencePolicy::CountLines("rule(s)"),
+    ),
+    (
         "security_remote_code_execution",
         EvidencePolicy::CountLines("command(s)"),
     ),

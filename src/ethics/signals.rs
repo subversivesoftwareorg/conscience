@@ -36,7 +36,7 @@ pub fn detect_ai_signals(
     detect_token_consumption(summary, &mut signals);
     detect_tool_patterns(summary, &mut signals);
     detect_tokenmaxxing(summary, t, &mut signals);
-    crate::ethics::security::detect_security_signals(summary, &mut signals);
+    crate::ethics::security::detect_security_signals(summary, &t.security, &mut signals);
     detect_agent_action_concerns(summary, &mut signals);
     detect_failing_automation(summary, &mut signals);
 
