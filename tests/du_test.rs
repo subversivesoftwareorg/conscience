@@ -1,7 +1,7 @@
 //! du measures only what conscience wrote, keeps the logs it reads apart,
 //! and tidy never removes what history compares.
 
-use chrono::{Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use conscience::du::*;
 use conscience::ethics::models::EthicalAnalysis;
 use conscience::interval::Interval;
@@ -17,8 +17,8 @@ fn temp(tag: &str) -> PathBuf {
 }
 
 fn snapshot(id: &str, days_ago: i64, interval_days: i64, pr: bool) -> Snapshot {
-    let collected = Utc::now() - Duration::days(days_ago);
-    let mut interval = Interval::between(collected - Duration::days(interval_days), collected);
+    let collected = Timestamp::now() - SignedDuration::from_hours(24 * days_ago);
+    let mut interval = Interval::between(collected - SignedDuration::from_hours(24 * interval_days), collected);
     interval.collected_at = collected;
     Snapshot {
         schema_version: SCHEMA_VERSION,
@@ -59,8 +59,8 @@ fn snapshot(id: &str, days_ago: i64, interval_days: i64, pr: bool) -> Snapshot {
 
 /// Ids must sort by time for Snapshot::list; build them from days_ago.
 fn id_for(days_ago: i64, tag: &str) -> String {
-    let t = Utc::now() - Duration::days(days_ago);
-    format!("{}-{}", t.format("%Y%m%dT%H%M%SZ"), tag)
+    let t = Timestamp::now() - SignedDuration::from_hours(24 * days_ago);
+    format!("{}-{}", t.strftime("%Y%m%dT%H%M%SZ"), tag)
 }
 
 #[test]

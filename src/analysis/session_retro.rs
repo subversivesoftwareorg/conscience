@@ -78,7 +78,7 @@ pub fn analyze_token_retro(sessions: &[AiSession]) -> TokenRetro {
             };
 
             let duration = match (s.started_at, s.ended_at) {
-                (Some(start), Some(end)) => (end - start).num_minutes() as f64 / 60.0,
+                (Some(start), Some(end)) => (end - start).as_mins() as f64 / 60.0,
                 _ => 0.0,
             };
 
@@ -88,7 +88,7 @@ pub fn analyze_token_retro(sessions: &[AiSession]) -> TokenRetro {
             let mut top_tools: Vec<(String, u64)> = s.tools_used.iter()
                 .map(|(k, v)| (k.clone(), *v))
                 .collect();
-            top_tools.sort_by(|a, b| b.1.cmp(&a.1));
+            top_tools.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
 
             SessionTokenProfile {
                 session_id: s.session_id.clone(),
@@ -144,7 +144,8 @@ pub fn analyze_token_retro(sessions: &[AiSession]) -> TokenRetro {
         }
     }
     let mut tool_summary: Vec<(String, u64)> = tool_totals.into_iter().collect();
-    tool_summary.sort_by(|a, b| b.1.cmp(&a.1));
+    // Ties by name: a HashMap's order changes from run to run.
+    tool_summary.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
 
     // Diagnoses
     let mut diagnoses = Vec::new();

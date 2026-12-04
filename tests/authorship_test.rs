@@ -2,12 +2,12 @@ use conscience::ai_tools::models::*;
 use conscience::analysis::authorship;
 use conscience::ethics::models::*;
 use conscience::github::models::*;
-use chrono::{Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use std::collections::HashMap;
 
-fn make_commit_at(author: &str, time: chrono::DateTime<chrono::Utc>) -> CommitSummary {
+fn make_commit_at(author: &str, time: Timestamp) -> CommitSummary {
     CommitSummary {
-        sha: format!("{:040x}", time.timestamp()),
+        sha: format!("{:040x}", time.as_second()),
         author: author.to_string(),
         message: "test commit".to_string(),
         date: time,
@@ -18,8 +18,8 @@ fn make_commit_at(author: &str, time: chrono::DateTime<chrono::Utc>) -> CommitSu
 
 fn make_session_at(
     id: &str,
-    start: chrono::DateTime<chrono::Utc>,
-    end: chrono::DateTime<chrono::Utc>,
+    start: Timestamp,
+    end: Timestamp,
     writes: u64,
 ) -> AiSession {
     let mut tools_used = HashMap::new();
@@ -55,15 +55,15 @@ fn make_summary(sessions: Vec<AiSession>) -> AiUsageSummary {
 
 #[test]
 fn test_commit_during_session_is_correlated() {
-    let now = Utc::now();
-    let session_start = now - Duration::hours(2);
-    let session_end = now - Duration::hours(1);
-    let commit_time = now - Duration::minutes(90); // during session
+    let now = Timestamp::now();
+    let session_start = now - SignedDuration::from_hours(2);
+    let session_end = now - SignedDuration::from_hours(1);
+    let commit_time = now - SignedDuration::from_mins(90); // during session
 
     let repo = RepoSummary {
         owner: "test".to_string(),
         repo: "repo".to_string(),
-        period_start: now - Duration::days(7),
+        period_start: now - SignedDuration::from_hours(24 * 7),
         period_end: now,
         commits: vec![make_commit_at("alice", commit_time)],
         pull_requests: Vec::new(),
@@ -80,15 +80,15 @@ fn test_commit_during_session_is_correlated() {
 
 #[test]
 fn test_commit_after_session_within_window() {
-    let now = Utc::now();
-    let session_start = now - Duration::hours(3);
-    let session_end = now - Duration::hours(2);
-    let commit_time = now - Duration::minutes(105); // 15 min after session end
+    let now = Timestamp::now();
+    let session_start = now - SignedDuration::from_hours(3);
+    let session_end = now - SignedDuration::from_hours(2);
+    let commit_time = now - SignedDuration::from_mins(105); // 15 min after session end
 
     let repo = RepoSummary {
         owner: "test".to_string(),
         repo: "repo".to_string(),
-        period_start: now - Duration::days(7),
+        period_start: now - SignedDuration::from_hours(24 * 7),
         period_end: now,
         commits: vec![make_commit_at("alice", commit_time)],
         pull_requests: Vec::new(),
@@ -104,15 +104,15 @@ fn test_commit_after_session_within_window() {
 
 #[test]
 fn test_commit_outside_window_not_correlated() {
-    let now = Utc::now();
-    let session_start = now - Duration::hours(5);
-    let session_end = now - Duration::hours(4);
-    let commit_time = now - Duration::hours(1); // 3 hours after session
+    let now = Timestamp::now();
+    let session_start = now - SignedDuration::from_hours(5);
+    let session_end = now - SignedDuration::from_hours(4);
+    let commit_time = now - SignedDuration::from_hours(1); // 3 hours after session
 
     let repo = RepoSummary {
         owner: "test".to_string(),
         repo: "repo".to_string(),
-        period_start: now - Duration::days(7),
+        period_start: now - SignedDuration::from_hours(24 * 7),
         period_end: now,
         commits: vec![make_commit_at("alice", commit_time)],
         pull_requests: Vec::new(),
@@ -128,15 +128,15 @@ fn test_commit_outside_window_not_correlated() {
 
 #[test]
 fn test_session_without_writes_not_correlated() {
-    let now = Utc::now();
-    let session_start = now - Duration::hours(2);
-    let session_end = now - Duration::hours(1);
-    let commit_time = now - Duration::minutes(90);
+    let now = Timestamp::now();
+    let session_start = now - SignedDuration::from_hours(2);
+    let session_end = now - SignedDuration::from_hours(1);
+    let commit_time = now - SignedDuration::from_mins(90);
 
     let repo = RepoSummary {
         owner: "test".to_string(),
         repo: "repo".to_string(),
-        period_start: now - Duration::days(7),
+        period_start: now - SignedDuration::from_hours(24 * 7),
         period_end: now,
         commits: vec![make_commit_at("alice", commit_time)],
         pull_requests: Vec::new(),
@@ -152,18 +152,18 @@ fn test_session_without_writes_not_correlated() {
 
 #[test]
 fn test_high_correlation_generates_warning() {
-    let now = Utc::now();
-    let session_start = now - Duration::hours(3);
+    let now = Timestamp::now();
+    let session_start = now - SignedDuration::from_hours(3);
     let session_end = now;
 
     let commits: Vec<CommitSummary> = (0..10)
-        .map(|i| make_commit_at("alice", now - Duration::minutes(i * 10)))
+        .map(|i| make_commit_at("alice", now - SignedDuration::from_mins(i * 10)))
         .collect();
 
     let repo = RepoSummary {
         owner: "test".to_string(),
         repo: "repo".to_string(),
-        period_start: now - Duration::days(7),
+        period_start: now - SignedDuration::from_hours(24 * 7),
         period_end: now,
         commits,
         pull_requests: Vec::new(),
@@ -180,21 +180,21 @@ fn test_high_correlation_generates_warning() {
 
 #[test]
 fn test_multiple_contributors() {
-    let now = Utc::now();
-    let session_start = now - Duration::hours(2);
-    let session_end = now - Duration::hours(1);
+    let now = Timestamp::now();
+    let session_start = now - SignedDuration::from_hours(2);
+    let session_end = now - SignedDuration::from_hours(1);
 
     let commits = vec![
-        make_commit_at("alice", now - Duration::minutes(90)), // during session
-        make_commit_at("alice", now - Duration::minutes(85)), // during session
-        make_commit_at("bob", now - Duration::hours(5)),      // way outside
-        make_commit_at("bob", now - Duration::hours(6)),      // way outside
+        make_commit_at("alice", now - SignedDuration::from_mins(90)), // during session
+        make_commit_at("alice", now - SignedDuration::from_mins(85)), // during session
+        make_commit_at("bob", now - SignedDuration::from_hours(5)),      // way outside
+        make_commit_at("bob", now - SignedDuration::from_hours(6)),      // way outside
     ];
 
     let repo = RepoSummary {
         owner: "test".to_string(),
         repo: "repo".to_string(),
-        period_start: now - Duration::days(7),
+        period_start: now - SignedDuration::from_hours(24 * 7),
         period_end: now,
         commits,
         pull_requests: Vec::new(),
@@ -218,10 +218,10 @@ fn test_multiple_contributors() {
 fn test_print_survives_multibyte_commit_message() {
     // Commit messages with multi-byte UTF-8 must not panic the display
     // truncation (same bug class as the signals '═' crash).
-    let now = Utc::now();
-    let session_start = now - Duration::hours(2);
-    let session_end = now - Duration::hours(1);
-    let commit_time = now - Duration::minutes(90);
+    let now = Timestamp::now();
+    let session_start = now - SignedDuration::from_hours(2);
+    let session_end = now - SignedDuration::from_hours(1);
+    let commit_time = now - SignedDuration::from_mins(90);
 
     let mut commit = make_commit_at("alice", commit_time);
     let mut msg = String::from("feat: add banner ");
@@ -235,7 +235,7 @@ fn test_print_survives_multibyte_commit_message() {
     let repo = RepoSummary {
         owner: "test".to_string(),
         repo: "repo".to_string(),
-        period_start: now - Duration::days(7),
+        period_start: now - SignedDuration::from_hours(24 * 7),
         period_end: now,
         commits: vec![commit],
         pull_requests: Vec::new(),

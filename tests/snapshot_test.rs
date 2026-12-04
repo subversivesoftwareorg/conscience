@@ -3,7 +3,7 @@
 //! a round trip to disk; keep `signals` at the top level of its JSON for
 //! existing consumers; and be findable by id prefix.
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use conscience::ai_tools::models::*;
 use conscience::github::models::*;
 use conscience::interval::Interval;
@@ -13,13 +13,13 @@ use conscience::snapshot::*;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-fn session(id: &str, start: DateTime<Utc>, output: u64, human: u64, assistant: u64) -> AiSession {
+fn session(id: &str, start: Timestamp, output: u64, human: u64, assistant: u64) -> AiSession {
     AiSession {
         tool: AiTool::ClaudeCode,
         session_id: id.into(),
         project_path: None,
         started_at: Some(start),
-        ended_at: Some(start + Duration::hours(1)),
+        ended_at: Some(start + SignedDuration::from_hours(1)),
         model: Some("claude-fable-5-1".into()),
         work_categories: vec![],
         turns: TurnCounts {
@@ -49,16 +49,16 @@ fn session(id: &str, start: DateTime<Utc>, output: u64, human: u64, assistant: u
 }
 
 fn pr(number: u64, merged_hours: Option<f64>, comments: u64) -> PullRequestSummary {
-    let now = Utc::now();
+    let now = Timestamp::now();
     PullRequestSummary {
         number,
         title: format!("PR {}", number),
         author: "alice".into(),
         state: "closed".into(),
         body: None,
-        created_at: now - Duration::hours(48),
+        created_at: now - SignedDuration::from_hours(48),
         merged_at: merged_hours
-            .map(|h| now - Duration::hours(48) + Duration::minutes((h * 60.0) as i64)),
+            .map(|h| now - SignedDuration::from_hours(48) + SignedDuration::from_mins((h * 60.0) as i64)),
         closed_at: None,
         additions: Some(10),
         deletions: Some(2),
@@ -73,8 +73,8 @@ fn collected() -> Collected {
     let ai = AiUsageSummary::from_sessions(
         AiTool::ClaudeCode,
         vec![
-            session("a", Utc::now() - Duration::days(1), 5000, 10, 20),
-            session("b", Utc::now() - Duration::days(2), 3000, 5, 5),
+            session("a", Timestamp::now() - SignedDuration::from_hours(24), 5000, 10, 20),
+            session("b", Timestamp::now() - SignedDuration::from_hours(24 * 2), 3000, 5, 5),
         ],
     )
     .restrict(&iv);
@@ -278,8 +278,8 @@ fn summary_mentions_id_interval_coverage_and_counts() {
 
 #[test]
 fn pr_interval_starts_at_the_earliest_commit_when_that_is_before_opening() {
-    let opened: DateTime<Utc> = "2026-09-21T01:34:00Z".parse().unwrap();
-    let merged: DateTime<Utc> = "2026-09-21T01:40:00Z".parse().unwrap();
+    let opened: Timestamp = "2026-09-21T01:34:00Z".parse().unwrap();
+    let merged: Timestamp = "2026-09-21T01:40:00Z".parse().unwrap();
     let commit = |at: &str| CommitSummary {
         sha: "x".into(),
         author: "a".into(),
@@ -297,7 +297,7 @@ fn pr_interval_starts_at_the_earliest_commit_when_that_is_before_opening() {
         pull_requests: vec![],
     };
     let iv = pipeline::pr_interval(&gh);
-    assert_eq!(iv.start, "2026-09-20T22:10:00Z".parse::<DateTime<Utc>>().unwrap());
+    assert_eq!(iv.start, "2026-09-20T22:10:00Z".parse::<Timestamp>().unwrap());
     assert_eq!(iv.end, merged);
 
     // Commits after opening (e.g. pushed to an existing PR) do not move the start.

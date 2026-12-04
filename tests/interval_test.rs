@@ -2,13 +2,13 @@
 //! sessions, and reports undated sessions instead of silently including
 //! or excluding them.
 
-use chrono::{DateTime, Utc};
+use jiff::{SignedDuration, Timestamp};
 use conscience::ai_tools::models::*;
 use conscience::interval::Interval;
 use std::collections::HashMap;
 
 fn session(id: &str, start: Option<&str>, output_tokens: u64, human_turns: u64) -> AiSession {
-    let p = |s: &str| s.parse::<DateTime<Utc>>().unwrap();
+    let p = |s: &str| s.parse::<Timestamp>().unwrap();
     let mut tools_used = HashMap::new();
     tools_used.insert("Edit".to_string(), 1u64);
     AiSession {
@@ -16,7 +16,7 @@ fn session(id: &str, start: Option<&str>, output_tokens: u64, human_turns: u64) 
         session_id: id.into(),
         project_path: None,
         started_at: start.map(p),
-        ended_at: start.map(|s| p(s) + chrono::Duration::hours(1)),
+        ended_at: start.map(|s| p(s) + SignedDuration::from_hours(1)),
         model: Some("claude-fable-5-1".into()),
         work_categories: vec![],
         turns: TurnCounts {

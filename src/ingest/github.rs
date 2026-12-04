@@ -30,7 +30,7 @@ pub async fn ingest_pr(pr_url: &str) -> Result<RepoSummary> {
         owner,
         repo: repo_name,
         period_start: pr.created_at,
-        period_end: pr.merged_at.or(pr.closed_at).unwrap_or_else(chrono::Utc::now),
+        period_end: pr.merged_at.or(pr.closed_at).unwrap_or_else(jiff::Timestamp::now),
         commits,
         pull_requests: vec![pr],
     })
@@ -51,8 +51,8 @@ pub async fn ingest_github(repo: &str, interval: &Interval) -> Result<RepoSummar
         "Fetching data for {}/{} from {} to {}",
         owner,
         repo_name,
-        since.format("%Y-%m-%d"),
-        until.format("%Y-%m-%d")
+        since.strftime("%Y-%m-%d"),
+        until.strftime("%Y-%m-%d")
     );
 
     let summary = client

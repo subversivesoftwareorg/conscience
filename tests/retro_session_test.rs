@@ -1,4 +1,5 @@
 use conscience::ai_tools::models::*;
+use jiff::{SignedDuration, Timestamp};
 use conscience::analysis::session_retro::*;
 use std::collections::HashMap;
 
@@ -16,7 +17,7 @@ fn make_session_full(
     agents: Vec<AgentDispatch>,
     skills: Vec<SkillInvocation>,
 ) -> AiSession {
-    let now = chrono::Utc::now();
+    let now = Timestamp::now();
     let mut tools_used = HashMap::new();
     for (name, count) in tools {
         tools_used.insert(name.to_string(), count);
@@ -25,7 +26,7 @@ fn make_session_full(
         tool: AiTool::ClaudeCode,
         session_id: id.to_string(),
         project_path: Some(project.to_string()),
-        started_at: Some(now - chrono::Duration::minutes((hours * 60.0) as i64)),
+        started_at: Some(now - SignedDuration::from_mins((hours * 60.0) as i64)),
         ended_at: Some(now),
         model: Some("claude-fable-5".to_string()),
         work_categories: vec![WorkCategory::Code],
@@ -153,4 +154,18 @@ fn retro_session_energy_includes_subagents_and_adds_up() {
     assert!(retro.per_session[0].energy_wh > alone.per_session[0].energy_wh);
     let sum: f64 = retro.per_session.iter().map(|p| p.energy_wh).sum();
     assert!((sum - retro.total_energy_wh).abs() < 1e-9);
+}
+
+#[test]
+fn tied_tool_counts_sort_by_name_every_run() {
+    let mut s = simple_session("a", "/p/a", 10_000, 50_000);
+    s.tools_used = [("Write", 3u64), ("Bash", 5), ("Edit", 3), ("Read", 3)]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
+    let retro = analyze_token_retro(&[s]);
+    let names: Vec<&str> = retro.tool_summary.iter().map(|(t, _)| t.as_str()).collect();
+    assert_eq!(names, vec!["Bash", "Edit", "Read", "Write"]);
+    let top: Vec<&str> = retro.per_session[0].top_tools.iter().map(|(t, _)| t.as_str()).collect();
+    assert_eq!(top, vec!["Bash", "Edit", "Read", "Write"]);
 }

@@ -15,7 +15,7 @@ use crate::ingest;
 use crate::interval::Interval;
 use crate::project::{ProjectScope, RepoSource};
 use crate::snapshot::*;
-use chrono::Utc;
+use jiff::Timestamp;
 
 /// What to collect. Exactly one of `repo` or `pr` may be set; with `pr`
 /// the interval is replaced by the pull request's own lifetime. With
@@ -234,7 +234,7 @@ pub fn analyze(scope: &ProjectScope, collected: Collected) -> Snapshot {
 
     Snapshot {
         schema_version: SCHEMA_VERSION,
-        snapshot_id: stamp_id(Utc::now()),
+        snapshot_id: stamp_id(Timestamp::now()),
         project: ProjectIdentity {
             id: format!("{:016x}", fnv1a(scope.root.to_string_lossy().as_bytes())),
             name: scope.display_name(),

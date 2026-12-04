@@ -1,4 +1,5 @@
 use crate::ethics::models::{Principle, ReflectionQuestion};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -25,10 +26,10 @@ impl ReflectionSession {
         project: Option<String>,
         responses: Vec<ReflectionResponse>,
     ) -> Self {
-        let now = chrono::Utc::now();
+        let now = Timestamp::now();
         Self {
             session_id: Some(crate::snapshot::stamp_id(now)),
-            timestamp: now.to_rfc3339(),
+            timestamp: now.to_string(),
             contributor,
             project,
             responses,

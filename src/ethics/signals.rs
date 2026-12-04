@@ -1,4 +1,5 @@
 use crate::ai_tools::models::AiUsageSummary;
+use jiff::Timestamp;
 use crate::ethics::manifest::{Manifest, Thresholds};
 use crate::ethics::models::*;
 use crate::github::models::RepoSummary;
@@ -98,7 +99,7 @@ fn detect_failing_automation(summary: &AiUsageSummary, signals: &mut Vec<Signal>
 pub fn detect_manifest_signals(manifest: &Manifest) -> Vec<Signal> {
     let mut signals = Vec::new();
 
-    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let today = Timestamp::now().strftime("%Y-%m-%d").to_string();
     if manifest.monthly_review.is_stale(&today) {
         signals.push(Signal {
             id: "manifest_review_stale".to_string(),
@@ -354,7 +355,7 @@ fn detect_velocity_signals(summary: &RepoSummary, signals: &mut Vec<Signal>) {
         .filter(|pr| pr.merged_at.is_some())
         .count();
 
-    let days = (summary.period_end - summary.period_start).num_days().max(1);
+    let days = ((summary.period_end - summary.period_start).as_hours() / 24).max(1);
     let prs_per_week = merged_count as f64 / (days as f64 / 7.0);
 
     if prs_per_week > 0.0 {
@@ -690,7 +691,7 @@ fn detect_tokenmaxxing(
         }
 
         if let (Some(start), Some(end)) = (session.started_at, session.ended_at) {
-            let duration_hours = (end - start).num_minutes() as f64 / 60.0;
+            let duration_hours = (end - start).as_mins() as f64 / 60.0;
             if duration_hours > thresholds.max_session_hours {
                 signals.push(Signal {
                     id: "ai_session_length_extreme".to_string(),
@@ -705,8 +706,8 @@ fn detect_tokenmaxxing(
                     ),
                     evidence: format!(
                         "Started: {}, Ended: {}, Duration: {:.1}h (threshold: {:.0}h)",
-                        start.format("%Y-%m-%d %H:%M"),
-                        end.format("%Y-%m-%d %H:%M"),
+                        start.strftime("%Y-%m-%d %H:%M"),
+                        end.strftime("%Y-%m-%d %H:%M"),
                         duration_hours,
                         thresholds.max_session_hours
                     ),

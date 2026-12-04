@@ -28,7 +28,8 @@ fn headline_uses_the_summed_estimate_and_names_the_cache_share() {
         }),
         7,
     );
-    assert!(md.contains("**Estimated energy:** ~600 Wh (range 200\u{2013}1500)"), "{}", md);
+    // The range takes the unit its upper end needs.
+    assert!(md.contains("**Estimated energy:** ~600 Wh (range 0.2\u{2013}1.5 kWh)"), "{}", md);
     assert!(md.contains("67% of this estimate rests on the cache-read coefficient"), "{}", md);
     assert!(md.contains("~600 Wh estimated energy"), "reflection uses the same figure: {}", md);
     // The old headline was output tokens × 1.5 Wh/1K, ignoring cache: 15 Wh here.

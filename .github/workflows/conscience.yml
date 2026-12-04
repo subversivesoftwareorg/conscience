@@ -7,6 +7,11 @@
 #   cargo install --git https://github.com/subversivesoftwareorg/conscience  # from git
 #
 # The GITHUB_TOKEN secret is provided automatically by GitHub Actions.
+#
+# GitHub disables a workflow with a schedule after 60 days without commits
+# to the default branch, and a disabled workflow stops running on pull
+# requests too. Check with `gh workflow list`; turn it back on with
+# `gh workflow enable conscience.yml`.
 
 name: Conscience Ethical Analysis
 

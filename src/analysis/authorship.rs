@@ -1,7 +1,7 @@
 use crate::ai_tools::models::{AiSession, AiUsageSummary};
 use crate::ethics::models::{Principle, Severity, Signal};
 use crate::github::models::RepoSummary;
-use chrono::Duration;
+use jiff::SignedDuration;
 use comfy_table::{presets::UTF8_FULL, Cell, Color, Table};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -47,7 +47,7 @@ pub fn analyze_authorship(
     github: &RepoSummary,
     ai: &AiUsageSummary,
 ) -> AuthorshipAnalysis {
-    let window = Duration::minutes(30);
+    let window = SignedDuration::from_mins(30);
 
     let write_sessions: Vec<&AiSession> = ai
         .sessions

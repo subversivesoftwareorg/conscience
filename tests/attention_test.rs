@@ -1,12 +1,13 @@
-use chrono::{DateTime, Duration, FixedOffset, TimeZone, Utc};
+use jiff::tz::{self, TimeZone};
+use jiff::{SignedDuration, Timestamp};
 use conscience::ai_tools::models::*;
 use conscience::analysis::attention::*;
 use conscience::analysis::attention_html;
 use conscience::ethics::manifest::AttentionThresholds;
 use std::collections::BTreeMap;
 
-fn base() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 1, 12, 0, 0).unwrap()
+fn base() -> Timestamp {
+    "2026-09-01T12:00:00Z".parse::<Timestamp>().unwrap()
 }
 
 fn session(id: &str, project: &str, prompts: &[(i64, Option<i64>)]) -> AiSession {
@@ -29,8 +30,8 @@ fn session(id: &str, project: &str, prompts: &[(i64, Option<i64>)]) -> AiSession
         interactions: prompts
             .iter()
             .map(|(m, until)| Interaction {
-                human_at: base() + Duration::minutes(*m),
-                ai_until: until.map(|u| base() + Duration::minutes(u)),
+                human_at: base() + SignedDuration::from_mins(*m),
+                ai_until: until.map(|u| base() + SignedDuration::from_mins(u)),
                 uuid: Some(format!("{}-{}", id, m)),
             })
             .collect(),
@@ -46,8 +47,8 @@ fn th() -> AttentionThresholds {
     AttentionThresholds::default()
 }
 
-fn long_ago() -> DateTime<Utc> {
-    base() - Duration::days(30)
+fn long_ago() -> Timestamp {
+    base() - SignedDuration::from_hours(24 * 30)
 }
 
 #[test]
@@ -76,7 +77,7 @@ fn touchpoints_dedupe_without_uuid_by_time_and_project() {
 #[test]
 fn touchpoints_filtered_by_window_not_session() {
     let s = session("a", "/p/a", &[(-60 * 24 * 10, None), (0, None)]);
-    let since = base() - Duration::days(7);
+    let since = base() - SignedDuration::from_hours(24 * 7);
     let tps = collect_touchpoints(&[s], &th(), since);
     assert_eq!(tps.len(), 1, "old prompt excluded, recent kept");
 }
@@ -94,8 +95,8 @@ fn project_aliases_fold_worktrees() {
     assert_eq!(tps[1].project, "/home/dev/conscience");
 }
 
-fn utc_tz() -> FixedOffset {
-    FixedOffset::east_opt(0).unwrap()
+fn utc_tz() -> TimeZone {
+    TimeZone::UTC
 }
 
 #[test]
@@ -142,7 +143,7 @@ fn day_bucketing_uses_local_timezone() {
     let s = session("a", "/p/a", &[(15 * 60, None)]); // base 12:00 + 15h = 03:00 next day UTC
     let tps = collect_touchpoints(&[s], &th(), long_ago());
 
-    let central = FixedOffset::west_opt(5 * 3600).unwrap();
+    let central = TimeZone::fixed(tz::offset(-5));
     let at = compute_active_time(&tps, &th(), central);
     assert_eq!(at.per_day.len(), 1);
     assert_eq!(at.per_day[0].date.to_string(), "2026-09-01");
@@ -238,7 +239,7 @@ fn html_timeline_contains_svg_and_project_lanes() {
     let a = session("a", "/p/alpha", &[(0, Some(5)), (10, Some(15)), (20, None)]);
     let b = session("b", "/p/beta", &[(5, Some(10)), (15, Some(20))]);
     let tps = collect_touchpoints(&[a, b], &th(), long_ago());
-    let tz = FixedOffset::east_opt(0).unwrap();
+    let tz = TimeZone::UTC;
     let analysis = conscience::analysis::attention::analyze_attention(
         &[
             session("a", "/p/alpha", &[(0, Some(5)), (10, Some(15)), (20, None)]),
@@ -246,7 +247,7 @@ fn html_timeline_contains_svg_and_project_lanes() {
         ],
         &th(),
         3650,
-        tz,
+        tz.clone(),
     );
     let html = attention_html::render_html_timeline(&analysis, &tps, tz);
     assert!(html.contains("<svg"), "must contain SVG");

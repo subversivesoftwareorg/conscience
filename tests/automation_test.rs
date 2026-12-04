@@ -1,19 +1,19 @@
 //! Automation discovery and pruning, without touching the real crontab.
 
-use chrono::{Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use conscience::ai_tools::models::*;
 use conscience::automation::*;
 use conscience::ethics::signals;
 use std::collections::HashMap;
 
 fn run(cwd: &str, prompt: &str, days_ago: i64, error: Option<&str>, tokens: u64) -> AiSession {
-    let start = Utc::now() - Duration::days(days_ago);
+    let start = Timestamp::now() - SignedDuration::from_hours(24 * days_ago);
     AiSession {
         tool: AiTool::ClaudeCode,
         session_id: format!("s-{}", days_ago),
         project_path: Some(cwd.into()),
         started_at: Some(start),
-        ended_at: Some(start + Duration::minutes(1)),
+        ended_at: Some(start + SignedDuration::from_mins(1)),
         model: if error.is_some() {
             None
         } else {

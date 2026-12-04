@@ -17,17 +17,17 @@ fn interactions_capture_prompt_and_response_end() {
 
     let first = &session.interactions[0];
     assert_eq!(first.uuid.as_deref(), Some("u1"));
-    assert_eq!(first.human_at.to_rfc3339(), "2026-09-01T16:40:34.873+00:00");
+    assert_eq!(first.human_at.to_string(), "2026-09-01T16:40:34.873Z");
     assert_eq!(
-        first.ai_until.unwrap().to_rfc3339(),
-        "2026-09-01T16:40:55+00:00"
+        first.ai_until.unwrap().to_string(),
+        "2026-09-01T16:40:55Z"
     );
 
     let second = &session.interactions[1];
     assert_eq!(second.uuid.as_deref(), Some("u5"));
     assert_eq!(
-        second.ai_until.unwrap().to_rfc3339(),
-        "2026-09-01T16:41:20+00:00"
+        second.ai_until.unwrap().to_string(),
+        "2026-09-01T16:41:20Z"
     );
 }
 

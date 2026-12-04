@@ -6,23 +6,23 @@
 //! a 30-day PR window sitting next to lifetime session totals.
 
 use crate::ai_tools::models::AiSession;
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Interval {
-    pub start: DateTime<Utc>,
-    pub end: DateTime<Utc>,
+    pub start: Timestamp,
+    pub end: Timestamp,
     /// When the interval was resolved; also the moment data was collected.
-    pub collected_at: DateTime<Utc>,
+    pub collected_at: Timestamp,
 }
 
 impl Interval {
     /// The last `days` days, ending now.
     pub fn last_days(days: u32) -> Self {
-        let now = Utc::now();
+        let now = Timestamp::now();
         Self {
-            start: now - Duration::days(days as i64),
+            start: now - SignedDuration::from_hours(24 * days as i64),
             end: now,
             collected_at: now,
         }
@@ -30,9 +30,9 @@ impl Interval {
 
     /// The last `hours` hours, ending now.
     pub fn last_hours(hours: u32) -> Self {
-        let now = Utc::now();
+        let now = Timestamp::now();
         Self {
-            start: now - Duration::hours(hours as i64),
+            start: now - SignedDuration::from_hours(hours as i64),
             end: now,
             collected_at: now,
         }
@@ -53,10 +53,10 @@ impl Interval {
             return Err(format!("invalid duration '{}': must be positive", spec));
         }
         let span = match unit {
-            "m" | "min" | "mins" | "minute" | "minutes" => Duration::minutes(n),
-            "h" | "hr" | "hrs" | "hour" | "hours" => Duration::hours(n),
-            "d" | "day" | "days" => Duration::days(n),
-            "w" | "wk" | "week" | "weeks" => Duration::weeks(n),
+            "m" | "min" | "mins" | "minute" | "minutes" => SignedDuration::from_mins(n),
+            "h" | "hr" | "hrs" | "hour" | "hours" => SignedDuration::from_hours(n),
+            "d" | "day" | "days" => SignedDuration::from_hours(24 * n),
+            "w" | "wk" | "week" | "weeks" => SignedDuration::from_hours(24 * 7 * n),
             other => {
                 return Err(format!(
                     "invalid duration unit '{}' in '{}': use m, h, d, or w",
@@ -64,7 +64,7 @@ impl Interval {
                 ));
             }
         };
-        let now = Utc::now();
+        let now = Timestamp::now();
         Ok(Self {
             start: now - span,
             end: now,
@@ -73,22 +73,22 @@ impl Interval {
     }
 
     /// An explicit range, e.g. a pull request's lifetime.
-    pub fn between(start: DateTime<Utc>, end: DateTime<Utc>) -> Self {
+    pub fn between(start: Timestamp, end: Timestamp) -> Self {
         Self {
             start,
             end,
-            collected_at: Utc::now(),
+            collected_at: Timestamp::now(),
         }
     }
 
     /// Whole days spanned, rounded up, never less than one.
     pub fn days(&self) -> u32 {
-        let secs = (self.end - self.start).num_seconds().max(0);
+        let secs = (self.end - self.start).as_secs().max(0);
         ((secs + 86_399) / 86_400).max(1) as u32
     }
 
     /// Does an instant fall inside the interval (inclusive)?
-    pub fn contains(&self, at: DateTime<Utc>) -> bool {
+    pub fn contains(&self, at: Timestamp) -> bool {
         at >= self.start && at <= self.end
     }
 
@@ -105,18 +105,18 @@ impl Interval {
 
     /// Short human label, e.g. `2026-08-20 to 2026-09-19 (30 days)`.
     pub fn label(&self) -> String {
-        if self.end - self.start < Duration::days(2) {
+        if self.end - self.start < SignedDuration::from_hours(24 * 2) {
             format!(
                 "{} to {} ({} hours)",
-                self.start.format("%Y-%m-%d %H:%M"),
-                self.end.format("%Y-%m-%d %H:%M"),
-                (self.end - self.start).num_hours().max(1)
+                self.start.strftime("%Y-%m-%d %H:%M"),
+                self.end.strftime("%Y-%m-%d %H:%M"),
+                (self.end - self.start).as_hours().max(1)
             )
         } else {
             format!(
                 "{} to {} ({} days)",
-                self.start.format("%Y-%m-%d"),
-                self.end.format("%Y-%m-%d"),
+                self.start.strftime("%Y-%m-%d"),
+                self.end.strftime("%Y-%m-%d"),
                 self.days()
             )
         }
@@ -130,7 +130,7 @@ mod tests {
     use std::collections::HashMap;
 
     fn session(start: Option<&str>, end: Option<&str>) -> AiSession {
-        let p = |s: &str| s.parse::<DateTime<Utc>>().unwrap();
+        let p = |s: &str| s.parse::<Timestamp>().unwrap();
         AiSession {
             tool: AiTool::ClaudeCode,
             session_id: "s".into(),
@@ -199,7 +199,7 @@ mod tests {
     fn since_parses_common_specs_and_rejects_bad_ones() {
         let secs = |s: &str| {
             let iv = Interval::since(s).unwrap();
-            (iv.end - iv.start).num_seconds()
+            (iv.end - iv.start).as_secs()
         };
         assert_eq!(secs("90m"), 90 * 60);
         assert_eq!(secs("4h"), 4 * 3600);

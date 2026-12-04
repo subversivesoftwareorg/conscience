@@ -1,5 +1,6 @@
 use crate::analysis::attention::*;
-use chrono::{FixedOffset, Timelike};
+use jiff::ZonedDateTime;
+use jiff::tz::TimeZone;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
@@ -11,7 +12,7 @@ const TICK_R: f64 = 4.0;
 pub fn render_html_timeline(
     analysis: &AttentionAnalysis,
     tps: &[Touchpoint],
-    tz: FixedOffset,
+    tz: TimeZone,
 ) -> String {
     let mut html = String::new();
     let _ = writeln!(html, "<title>Attention Timeline</title>");
@@ -38,9 +39,9 @@ pub fn render_html_timeline(
     let _ = writeln!(html, "</div>");
 
     // Group touchpoints by local date
-    let mut by_day: BTreeMap<chrono::NaiveDate, Vec<&Touchpoint>> = BTreeMap::new();
+    let mut by_day: BTreeMap<jiff::civil::Date, Vec<&Touchpoint>> = BTreeMap::new();
     for tp in tps {
-        let day = tp.at.with_timezone(&tz).date_naive();
+        let day = tp.at.to_zoned_datetime(tz.clone()).date();
         by_day.entry(day).or_default().push(tp);
     }
 
@@ -59,16 +60,16 @@ pub fn render_html_timeline(
         let chart_width = SVG_WIDTH - label_width;
         let total_height = projects.len() as f64 * (LANE_HEIGHT + LANE_PAD) + 30.0;
 
-        let min_hour = day_tps.iter().map(|tp| tp.at.with_timezone(&tz).hour()).min().unwrap_or(0);
+        let min_hour = day_tps.iter().map(|tp| tp.at.to_zoned_datetime(tz.clone()).hour()).min().unwrap_or(0);
         let max_hour = day_tps.iter().map(|tp| {
-            let t = tp.at.with_timezone(&tz);
+            let t = tp.at.to_zoned_datetime(tz.clone());
             t.hour() + if t.minute() > 0 { 1 } else { 0 }
         }).max().unwrap_or(24);
         let min_hour = min_hour.max(0);
         let max_hour = (max_hour + 1).min(24);
         let hour_range = (max_hour - min_hour).max(1) as f64;
 
-        let x_for = |dt: chrono::DateTime<FixedOffset>| -> f64 {
+        let x_for = |dt: ZonedDateTime| -> f64 {
             let minutes_since_start = (dt.hour() as f64 - min_hour as f64) * 60.0 + dt.minute() as f64 + dt.second() as f64 / 60.0;
             label_width + (minutes_since_start / (hour_range * 60.0)) * chart_width
         };
@@ -97,8 +98,8 @@ pub fn render_html_timeline(
             // AI spans
             for tp in day_tps.iter().filter(|t| t.project == *project) {
                 if let Some(ai_end) = tp.ai_until {
-                    let x1 = x_for(tp.at.with_timezone(&tz));
-                    let x2 = x_for(ai_end.with_timezone(&tz));
+                    let x1 = x_for(tp.at.to_zoned_datetime(tz.clone()));
+                    let x2 = x_for(ai_end.to_zoned_datetime(tz.clone()));
                     if x2 > x1 {
                         let _ = writeln!(html, "  <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"var(--ai-fill)\" rx=\"2\"/>",
                             x1, y + 2.0, x2 - x1, LANE_HEIGHT - 4.0);
@@ -108,7 +109,7 @@ pub fn render_html_timeline(
 
             // Touchpoint ticks
             for tp in day_tps.iter().filter(|t| t.project == *project) {
-                let x = x_for(tp.at.with_timezone(&tz));
+                let x = x_for(tp.at.to_zoned_datetime(tz.clone()));
                 let _ = writeln!(html, "  <circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"var(--tick)\"/>",
                     x, y + LANE_HEIGHT / 2.0, TICK_R);
             }

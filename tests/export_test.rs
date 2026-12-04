@@ -4,7 +4,7 @@
 //! into the serialized export; and the export still satisfies the fields
 //! the dashboard's ingest endpoint requires.
 
-use chrono::{Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use conscience::ethics::models::*;
 use conscience::export::{EvidencePolicy, POLICIES, SnapshotExport, policy_for};
 use conscience::interval::Interval;
@@ -249,7 +249,7 @@ mod dashboard {
     #[derive(Deserialize)]
     pub struct Payload {
         pub version: String,
-        pub timestamp: chrono::DateTime<chrono::Utc>,
+        pub timestamp: jiff::Timestamp,
         pub project: Project,
         pub analysis: Analysis,
         pub stats: Stats,
@@ -315,7 +315,7 @@ fn export_satisfies_the_dashboard_ingest_contract() {
     assert_eq!(p.analysis.signals[0].principle, "security");
     assert_eq!(p.analysis.scorecard.len(), 7);
     assert_eq!(p.analysis.reflections.len(), 1);
-    assert!(p.timestamp <= Utc::now() + Duration::seconds(1));
+    assert!(p.timestamp <= Timestamp::now() + SignedDuration::from_secs(1));
 }
 
 #[test]

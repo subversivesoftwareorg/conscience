@@ -12,7 +12,7 @@
 
 use crate::ethics::models::{Principle, Severity};
 use crate::snapshot::{AnalyzerInfo, Metric, Snapshot, SourceStatus};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 pub const EXPORT_VERSION: &str = "2";
@@ -22,7 +22,7 @@ pub const EXPORT_VERSION: &str = "2";
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SnapshotExport {
     pub version: String,
-    pub timestamp: DateTime<Utc>,
+    pub timestamp: Timestamp,
     pub project: ExportProject,
     pub analysis: ExportAnalysis,
     pub stats: ExportStats,
@@ -85,16 +85,16 @@ pub struct ExportStats {
     pub ai_sessions: Option<u64>,
     pub total_output_tokens: Option<u64>,
     pub period_days: u32,
-    pub period_start: DateTime<Utc>,
-    pub period_end: DateTime<Utc>,
+    pub period_start: Timestamp,
+    pub period_end: Timestamp,
     pub undated_sessions: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExportInterval {
-    pub start: DateTime<Utc>,
-    pub end: DateTime<Utc>,
-    pub collected_at: DateTime<Utc>,
+    pub start: Timestamp,
+    pub end: Timestamp,
+    pub collected_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

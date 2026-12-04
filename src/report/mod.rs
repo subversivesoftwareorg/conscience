@@ -10,8 +10,8 @@ pub fn print_summary(summary: &RepoSummary) {
     );
     println!(
         "  {} to {}",
-        summary.period_start.format("%Y-%m-%d"),
-        summary.period_end.format("%Y-%m-%d")
+        summary.period_start.strftime("%Y-%m-%d"),
+        summary.period_end.strftime("%Y-%m-%d")
     );
     println!();
 

@@ -3,7 +3,7 @@ use crate::ai_tools::parser::AiToolParser;
 use crate::error::{ConscienceError, Result};
 use crate::interval::Interval;
 use crate::project::ProjectScope;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::io::BufRead;
@@ -75,8 +75,8 @@ impl CodexParser {
             .to_string();
         let mut project_path: Option<String> = None;
         let mut model: Option<String> = None;
-        let mut started_at: Option<DateTime<Utc>> = None;
-        let mut ended_at: Option<DateTime<Utc>> = None;
+        let mut started_at: Option<Timestamp> = None;
+        let mut ended_at: Option<Timestamp> = None;
         let mut tools_used: HashMap<String, u64> = HashMap::new();
         let mut bash_commands: Vec<String> = Vec::new();
         let mut events: Vec<AgentEvent> = Vec::new();
@@ -113,7 +113,7 @@ impl CodexParser {
             let dt_opt = value
                 .get("timestamp")
                 .and_then(|v| v.as_str())
-                .and_then(|ts| ts.parse::<DateTime<Utc>>().ok());
+                .and_then(|ts| ts.parse::<Timestamp>().ok());
             let in_window = match (window, dt_opt) {
                 (None, _) => true,
                 (Some(w), Some(dt)) => w.contains(dt),

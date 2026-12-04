@@ -193,7 +193,7 @@ fn print_sessions_table(summary: &AiUsageSummary) {
     for session in &sessions {
         let started = session
             .started_at
-            .map(|dt| dt.format("%Y-%m-%d %H:%M").to_string())
+            .map(|dt| dt.strftime("%Y-%m-%d %H:%M").to_string())
             .unwrap_or_else(|| "unknown".to_string());
 
         table.add_row(vec![
