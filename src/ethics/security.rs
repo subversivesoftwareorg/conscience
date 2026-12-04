@@ -69,7 +69,7 @@ impl RuleLists {
     pub fn defaults() -> &'static RuleLists {
         static DEFAULTS: OnceLock<RuleLists> = OnceLock::new();
         DEFAULTS.get_or_init(|| {
-            serde_yaml::from_str(include_str!("security_rules.yaml"))
+            yaml_serde::from_str(include_str!("security_rules.yaml"))
                 .expect("security_rules.yaml is valid; tests parse it")
         })
     }

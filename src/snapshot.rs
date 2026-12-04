@@ -12,7 +12,7 @@
 use crate::error::{ConscienceError, Result};
 use crate::ethics::models::{EthicalAnalysis, Severity};
 use crate::interval::Interval;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -300,18 +300,18 @@ impl Snapshot {
 /// nanosecond clock, process ID, and an in-process counter. Shared by
 /// snapshots and reflection sessions so both kinds of record sort by time
 /// and never collide, without a UUID dependency for one identifier.
-pub fn stamp_id(now: DateTime<Utc>) -> String {
+pub fn stamp_id(now: Timestamp) -> String {
     use std::hash::{Hash, Hasher};
     static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    now.timestamp_nanos_opt().unwrap_or_default().hash(&mut h);
+    now.as_nanosecond().hash(&mut h);
     std::process::id().hash(&mut h);
     COUNTER
         .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         .hash(&mut h);
     format!(
         "{}-{:06x}",
-        now.format("%Y%m%dT%H%M%SZ"),
+        now.strftime("%Y%m%dT%H%M%SZ"),
         h.finish() & 0xff_ffff
     )
 }
@@ -361,7 +361,7 @@ mod tests {
 
     #[test]
     fn stamp_ids_are_unique_and_time_prefixed() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let a = stamp_id(now);
         let b = stamp_id(now);
         assert_ne!(a, b);

@@ -25,8 +25,8 @@ pub fn render_pr_comment(export: &SnapshotExport, pr_number: u64) -> String {
     let _ = writeln!(
         md,
         "Analyzed {} to {} (from the PR's first commit to its merge, or now). Only AI activity inside that window is counted. Coverage: {}.",
-        export.interval.start.format("%Y-%m-%d"),
-        export.interval.end.format("%Y-%m-%d"),
+        export.interval.start.strftime("%Y-%m-%d"),
+        export.interval.end.strftime("%Y-%m-%d"),
         export
             .coverage
             .sources

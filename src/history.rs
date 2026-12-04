@@ -8,7 +8,7 @@
 
 use crate::ethics::models::Severity;
 use crate::snapshot::{Metric, MetricKind, Snapshot};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -27,9 +27,9 @@ pub const TRACKED: &[&str] = &[
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Entry {
     pub snapshot_id: String,
-    pub collected_at: DateTime<Utc>,
-    pub interval_start: DateTime<Utc>,
-    pub interval_end: DateTime<Utc>,
+    pub collected_at: Timestamp,
+    pub interval_start: Timestamp,
+    pub interval_end: Timestamp,
     /// Whole days the interval spans; the grouping key.
     pub interval_days: u32,
     /// True when the interval was a pull request's lifetime.
@@ -99,8 +99,8 @@ pub struct Comparison {
     pub interval_days: u32,
     pub from_id: String,
     pub to_id: String,
-    pub from_collected: DateTime<Utc>,
-    pub to_collected: DateTime<Utc>,
+    pub from_collected: Timestamp,
+    pub to_collected: Timestamp,
     pub metrics: Vec<MetricChange>,
     /// Signals present now that were not before: (id, title, severity).
     pub appeared: Vec<(String, String, Severity)>,
@@ -124,7 +124,7 @@ pub struct History {
 }
 
 /// Snapshots collected within the window, newest first.
-pub fn load(root: &std::path::Path, since: DateTime<Utc>) -> Vec<Entry> {
+pub fn load(root: &std::path::Path, since: Timestamp) -> Vec<Entry> {
     let mut entries: Vec<Entry> = Snapshot::list(root)
         .iter()
         .filter_map(|p| Snapshot::load(p).ok())
@@ -384,7 +384,7 @@ pub fn render(h: &History) -> String {
         let _ = writeln!(
             out,
             "  {}  {}  {}",
-            e.collected_at.format("%Y-%m-%d %H:%M"),
+            e.collected_at.strftime("%Y-%m-%d %H:%M"),
             e.snapshot_id,
             cols.join(" | ")
         );
@@ -411,9 +411,9 @@ pub fn render(h: &History) -> String {
             "  Change over the {}-day window: {} ({}) \u{2192} {} ({})",
             c.interval_days,
             c.from_id,
-            c.from_collected.format("%Y-%m-%d"),
+            c.from_collected.strftime("%Y-%m-%d"),
             c.to_id,
-            c.to_collected.format("%Y-%m-%d")
+            c.to_collected.strftime("%Y-%m-%d")
         );
         let _ = writeln!(out);
         for m in &c.metrics {

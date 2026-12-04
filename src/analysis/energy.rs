@@ -425,6 +425,30 @@ pub fn estimate_total_energy(sessions: &[AiSession], config: &EnergyConfig) -> E
     }
 }
 
+/// Energy for prose: Wh below a kilowatt-hour, kWh above, so a month of
+/// work reads "134 kWh" rather than "133928 Wh".
+pub fn format_energy(wh: f64) -> String {
+    if wh.abs() < 1000.0 {
+        format!("{wh:.0} Wh")
+    } else if wh.abs() < 100_000.0 {
+        format!("{:.1} kWh", wh / 1000.0)
+    } else {
+        format!("{:.0} kWh", wh / 1000.0)
+    }
+}
+
+/// A range in the unit its upper end needs: "200\u{2013}900 Wh",
+/// "0.2\u{2013}1.5 kWh", "25\u{2013}342 kWh".
+pub fn format_energy_range(low: f64, high: f64) -> String {
+    if high.abs() < 1000.0 {
+        format!("{low:.0}\u{2013}{high:.0} Wh")
+    } else if high.abs() < 100_000.0 {
+        format!("{:.1}\u{2013}{:.1} kWh", low / 1000.0, high / 1000.0)
+    } else {
+        format!("{:.0}\u{2013}{:.0} kWh", low / 1000.0, high / 1000.0)
+    }
+}
+
 impl EnergyEstimate {
     pub fn cache_read_note(&self) -> Option<String> {
         cache_read_note(self.cache_read_wh, self.total_wh)

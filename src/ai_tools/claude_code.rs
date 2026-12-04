@@ -5,7 +5,7 @@ use crate::ai_tools::parser::AiToolParser;
 use crate::error::{ConscienceError, Result};
 use crate::interval::Interval;
 use crate::project::ProjectScope;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
@@ -215,10 +215,10 @@ impl ClaudeCodeParser {
         let mut model: Option<String> = None;
         let mut project_path: Option<String> = None;
         let mut git_branch: Option<String> = None;
-        let mut started_at: Option<DateTime<Utc>> = None;
-        let mut ended_at: Option<DateTime<Utc>> = None;
+        let mut started_at: Option<Timestamp> = None;
+        let mut ended_at: Option<Timestamp> = None;
         let mut interactions: Vec<Interaction> = Vec::new();
-        let mut last_event_ts: Option<DateTime<Utc>> = None;
+        let mut last_event_ts: Option<Timestamp> = None;
         let mut agent_dispatches: Vec<AgentDispatch> = Vec::new();
         let mut skill_invocations: Vec<SkillInvocation> = Vec::new();
         let mut launch = Launch::default();
@@ -245,7 +245,7 @@ impl ClaudeCodeParser {
             let dt_opt = value
                 .get("timestamp")
                 .and_then(|v| v.as_str())
-                .and_then(|ts| ts.parse::<DateTime<Utc>>().ok());
+                .and_then(|ts| ts.parse::<Timestamp>().ok());
             // Records outside the window are read for metadata only.
             let in_window = match (window, dt_opt) {
                 (None, _) => true,
@@ -520,7 +520,7 @@ impl EventCollector {
 
     /// Feed one record. Decisions and mode changes are applied whatever
     /// the window, so a call inside it keeps a decision logged just after.
-    fn observe(&mut self, value: &Value, at: Option<DateTime<Utc>>, in_window: bool) {
+    fn observe(&mut self, value: &Value, at: Option<Timestamp>, in_window: bool) {
         if let Some(mode) = str_field(value, "permissionMode") {
             self.mode = Some(mode);
         }
@@ -540,7 +540,7 @@ impl EventCollector {
                 .unwrap_or(false)
     }
 
-    fn tool_calls(&mut self, value: &Value, at: Option<DateTime<Utc>>) {
+    fn tool_calls(&mut self, value: &Value, at: Option<Timestamp>) {
         let subagent = self.is_subagent(value);
         let cwd = str_field(value, "cwd");
         let skill = str_field(value, "attributionSkill");
@@ -614,7 +614,7 @@ impl EventCollector {
     }
 
     /// Keeps the category only; the explanation is the model's prose.
-    fn refusal(&mut self, value: &Value, at: Option<DateTime<Utc>>) {
+    fn refusal(&mut self, value: &Value, at: Option<Timestamp>) {
         let Some(category) = str_field(value, "apiRefusalCategory") else {
             return;
         };
@@ -763,7 +763,7 @@ fn read_subagents(session_path: &Path, window: Option<&Interval>) -> Subagents {
             let at = value
                 .get("timestamp")
                 .and_then(|v| v.as_str())
-                .and_then(|ts| ts.parse::<DateTime<Utc>>().ok());
+                .and_then(|ts| ts.parse::<Timestamp>().ok());
             let in_window = match (window, at) {
                 (None, _) => true,
                 (Some(w), Some(dt)) => w.contains(dt),

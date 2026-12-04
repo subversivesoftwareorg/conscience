@@ -1,7 +1,7 @@
 //! History compares like with like and answers the questions it exists
 //! for, from synthetic snapshots and no network.
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use conscience::ethics::models::*;
 use conscience::history::*;
 use conscience::interval::Interval;
@@ -16,8 +16,8 @@ fn snap(
     signals: Vec<(&str, Severity)>,
     fingerprint: &str,
 ) -> Snapshot {
-    let collected: DateTime<Utc> = Utc::now() - Duration::days(collected_days_ago);
-    let mut interval = Interval::between(collected - Duration::days(interval_days), collected);
+    let collected: Timestamp = Timestamp::now() - SignedDuration::from_hours(24 * collected_days_ago);
+    let mut interval = Interval::between(collected - SignedDuration::from_hours(24 * interval_days), collected);
     interval.collected_at = collected;
     let signals: Vec<Signal> = signals
         .into_iter()
@@ -268,7 +268,7 @@ fn load_reads_saved_snapshots_within_the_window() {
         .save(&root)
         .unwrap();
 
-    let entries = load(&root, Utc::now() - Duration::days(90));
+    let entries = load(&root, Timestamp::now() - SignedDuration::from_hours(24 * 90));
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].snapshot_id, "recent");
 

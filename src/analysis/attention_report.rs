@@ -68,7 +68,7 @@ fn print_flow_episodes(episodes: &[FlowEpisode], flow_min_minutes: f64) {
     println!("  Flow Episodes");
     for (i, ep) in episodes.iter().enumerate() {
         let kind = if ep.multi_project { "multi-project" } else { "single-project" };
-        let start = ep.start.format("%m-%d %H:%M");
+        let start = ep.start.strftime("%m-%d %H:%M");
         println!(
             "    {}. {} \u{2014} {:.0} min, {} touchpoints, {} [{}]",
             i + 1, start, ep.minutes, ep.touchpoints, kind,

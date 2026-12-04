@@ -90,9 +90,9 @@ Rust CLI. Key dependencies:
 - **octocrab** — Async GitHub API client
 - **tokio** — Async runtime
 - **serde/serde_json** — Serialization
-- **chrono** — Date/time handling
+- **jiff** — Date/time handling (also what octocrab uses)
 - **comfy-table** — Terminal table rendering
-- **colored** — Terminal colors
+- **yaml_serde** — `conscience.yaml` parsing (serde_yaml, maintained by the YAML organization)
 
 Build: `cargo build`
 Run: `cargo run -- <command>`

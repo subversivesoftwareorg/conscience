@@ -9,7 +9,7 @@
 use crate::config::Config;
 use crate::error::{ConscienceError, Result};
 use crate::snapshot::Snapshot;
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -144,13 +144,13 @@ pub fn measure(project_roots: &[PathBuf], home: &Path) -> Usage {
 }
 
 fn growth_for(root: &Path) -> Option<Growth> {
-    let since = Utc::now() - Duration::days(30);
+    let since = Timestamp::now() - SignedDuration::from_hours(24 * 30);
     let recent: Vec<PathBuf> = Snapshot::list(root)
         .into_iter()
         .filter(|p| {
             p.metadata()
                 .and_then(|m| m.modified())
-                .map(|t| DateTime::<Utc>::from(t) >= since)
+                .map(|t| Timestamp::try_from(t).is_ok_and(|t| t >= since))
                 .unwrap_or(false)
         })
         .collect();
@@ -262,7 +262,7 @@ pub struct TidyPlan {
 }
 
 pub fn plan_tidy(root: &Path, keep_days: u32) -> TidyPlan {
-    let cutoff = Utc::now() - Duration::days(keep_days as i64);
+    let cutoff = Timestamp::now() - SignedDuration::from_hours(24 * keep_days as i64);
     let mut plan = TidyPlan {
         project: root.to_string_lossy().to_string(),
         ..Default::default()

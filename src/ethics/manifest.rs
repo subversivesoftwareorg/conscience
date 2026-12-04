@@ -275,7 +275,7 @@ impl Manifest {
     pub fn load(project_dir: &Path) -> Option<Self> {
         let path = Self::find_path(project_dir)?;
         let content = std::fs::read_to_string(&path).ok()?;
-        let manifest: Self = serde_yaml::from_str(&content).ok()?;
+        let manifest: Self = yaml_serde::from_str(&content).ok()?;
         Some(manifest)
     }
 

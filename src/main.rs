@@ -1,4 +1,5 @@
 use clap::{Parser, Subcommand};
+use jiff::{SignedDuration, Timestamp};
 use conscience::ai_tools;
 use conscience::analysis;
 use conscience::config::Config;
@@ -723,6 +724,8 @@ fn run_setup() -> Result<(), Box<dyn std::error::Error>> {
         println!("  {} GitHub Actions workflow (not found \u{2014} optional)", fail);
         println!("    \u{2192} Copy conscience.yml from the conscience repo to .github/workflows/");
         println!("    \u{2192} Runs ethical analysis on PRs and weekly");
+        println!("    \u{2192} GitHub disables it after 60 days without commits to the default branch;");
+        println!("      `gh workflow enable conscience.yml` turns it back on");
     }
 
     println!();
@@ -904,8 +907,10 @@ async fn run_attention(
         .map(|m| m.thresholds.attention.clone())
         .unwrap_or_default();
 
-    let tz = *chrono::Local::now().offset();
-    let analysis = analysis::attention::analyze_attention(&summary.sessions, &th, days, tz);
+    // The system time zone, so days split where the user's days do,
+    // across daylight-saving changes too.
+    let tz = jiff::tz::TimeZone::system();
+    let analysis = analysis::attention::analyze_attention(&summary.sessions, &th, days, tz.clone());
 
     if json_output {
         println!("{}", serde_json::to_string_pretty(&analysis)?);
@@ -914,7 +919,7 @@ async fn run_attention(
     }
 
     if let Some(path) = html_path {
-        let since = chrono::Utc::now() - chrono::Duration::days(days as i64);
+        let since = Timestamp::now() - SignedDuration::from_hours(24 * days as i64);
         let tps = analysis::attention::collect_touchpoints(&summary.sessions, &th, since);
         let html = analysis::attention_html::render_html_timeline(&analysis, &tps, tz);
         std::fs::write(path, &html)?;
@@ -946,7 +951,7 @@ async fn run_push(
         })?,
     };
 
-    let age = chrono::Utc::now() - snapshot.interval.collected_at;
+    let age = Timestamp::now() - snapshot.interval.collected_at;
     eprintln!("{}", snapshot.summary());
     eprintln!(
         "  File:     {} (collected {} ago)",
@@ -985,7 +990,7 @@ fn run_history(
     json_output: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let scope = project_scope(project)?;
-    let since = chrono::Utc::now() - chrono::Duration::days(days as i64);
+    let since = Timestamp::now() - SignedDuration::from_hours(24 * days as i64);
     let entries = conscience::history::load(&scope.root, since);
     eprintln!(
         "Project: {} ({} snapshot(s) collected in the last {} days)",
@@ -1148,8 +1153,8 @@ fn run_du(
     Ok(())
 }
 
-fn humanize_age(age: chrono::Duration) -> String {
-    let mins = age.num_minutes();
+fn humanize_age(age: SignedDuration) -> String {
+    let mins = age.as_mins();
     if mins < 60 {
         format!("{} min", mins.max(0))
     } else if mins < 60 * 48 {
@@ -1565,7 +1570,7 @@ fn run_retro(
             match std::fs::read_to_string(&path) {
                 Ok(content) => match serde_json::from_str::<ethics::session::ReflectionSession>(&content) {
                     Ok(session) => {
-                        match session.timestamp.parse::<chrono::DateTime<chrono::Utc>>() {
+                        match session.timestamp.parse::<Timestamp>() {
                             Ok(at) if interval.contains(at) => sessions.push(session),
                             Ok(_) => out_of_range += 1,
                             Err(_) => undated += 1,

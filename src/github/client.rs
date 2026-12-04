@@ -1,6 +1,6 @@
 use crate::error::{ConscienceError, Result};
 use crate::github::models::{CommitSummary, PullRequestSummary, RepoSummary};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use octocrab::Octocrab;
 
 pub struct GitHubClient {
@@ -61,8 +61,8 @@ impl GitHubClient {
         &self,
         owner: &str,
         repo: &str,
-        since: DateTime<Utc>,
-        until: DateTime<Utc>,
+        since: Timestamp,
+        until: Timestamp,
     ) -> Result<RepoSummary> {
         let commits = self.fetch_commits(owner, repo, since, until).await?;
         let pull_requests = self.fetch_pull_requests(owner, repo, since, until).await?;
@@ -81,8 +81,8 @@ impl GitHubClient {
         &self,
         owner: &str,
         repo: &str,
-        since: DateTime<Utc>,
-        until: DateTime<Utc>,
+        since: Timestamp,
+        until: Timestamp,
     ) -> Result<Vec<CommitSummary>> {
         let mut commits = Vec::new();
         let mut page = 1u32;
@@ -92,8 +92,8 @@ impl GitHubClient {
                 .client
                 .repos(owner, repo)
                 .list_commits()
-                .since(to_jiff(since))
-                .until(to_jiff(until))
+                .since(since)
+                .until(until)
                 .per_page(100)
                 .page(page)
                 .send()
@@ -122,7 +122,7 @@ impl GitHubClient {
                     .author
                     .as_ref()
                     .and_then(|a| a.date)
-                    .map(to_chrono)
+                    
                     .unwrap_or(since);
 
                 commits.push(CommitSummary {
@@ -156,16 +156,16 @@ impl GitHubClient {
             .get(number)
             .await?;
 
-        let created = pr.created_at.map(to_chrono).unwrap_or_else(Utc::now);
+        let created = pr.created_at.unwrap_or_else(Timestamp::now);
         let author = pr
             .user
             .as_ref()
             .map(|u| u.login.clone())
             .unwrap_or_else(|| "unknown".to_string());
 
-        let time_to_merge = pr.merged_at.map(to_chrono).map(|merged| {
+        let time_to_merge = pr.merged_at.map(|merged| {
             let duration = merged - created;
-            duration.num_minutes() as f64 / 60.0
+            duration.as_mins() as f64 / 60.0
         });
 
         Ok(PullRequestSummary {
@@ -179,8 +179,8 @@ impl GitHubClient {
                 .map(|s| format!("{:?}", s).to_lowercase())
                 .unwrap_or_else(|| "unknown".to_string()),
             created_at: created,
-            merged_at: pr.merged_at.map(to_chrono),
-            closed_at: pr.closed_at.map(to_chrono),
+            merged_at: pr.merged_at,
+            closed_at: pr.closed_at,
             additions: pr.additions,
             deletions: pr.deletions,
             changed_files: pr.changed_files,
@@ -223,8 +223,8 @@ impl GitHubClient {
                 .author
                 .as_ref()
                 .and_then(|a| a.date)
-                .map(to_chrono)
-                .unwrap_or_else(Utc::now);
+                
+                .unwrap_or_else(Timestamp::now);
 
             commits.push(CommitSummary {
                 sha: commit.sha.clone(),
@@ -243,8 +243,8 @@ impl GitHubClient {
         &self,
         owner: &str,
         repo: &str,
-        since: DateTime<Utc>,
-        _until: DateTime<Utc>,
+        since: Timestamp,
+        _until: Timestamp,
     ) -> Result<Vec<PullRequestSummary>> {
         let mut prs = Vec::new();
         let mut page = 1u32;
@@ -268,7 +268,7 @@ impl GitHubClient {
 
             let mut found_old = false;
             for pr in &response.items {
-                let created = pr.created_at.map(to_chrono).unwrap_or(since);
+                let created = pr.created_at.unwrap_or(since);
                 if created < since {
                     found_old = true;
                     continue;
@@ -280,9 +280,9 @@ impl GitHubClient {
                     .map(|u| u.login.clone())
                     .unwrap_or_else(|| "unknown".to_string());
 
-                let time_to_merge = pr.merged_at.map(to_chrono).map(|merged| {
+                let time_to_merge = pr.merged_at.map(|merged| {
                     let duration = merged - created;
-                    duration.num_minutes() as f64 / 60.0
+                    duration.as_mins() as f64 / 60.0
                 });
 
                 prs.push(PullRequestSummary {
@@ -296,8 +296,8 @@ impl GitHubClient {
                         .map(|s| format!("{:?}", s).to_lowercase())
                         .unwrap_or_else(|| "unknown".to_string()),
                     created_at: created,
-                    merged_at: pr.merged_at.map(to_chrono),
-                    closed_at: pr.closed_at.map(to_chrono),
+                    merged_at: pr.merged_at,
+                    closed_at: pr.closed_at,
                     additions: None,
                     deletions: None,
                     changed_files: None,
@@ -313,49 +313,5 @@ impl GitHubClient {
         }
 
         Ok(prs)
-    }
-}
-
-// octocrab's models carry `jiff::Timestamp`; the rest of conscience works in
-// `chrono`. These two conversions keep that difference inside this file.
-// Milliseconds are finer than anything GitHub reports.
-
-fn to_chrono(ts: jiff::Timestamp) -> DateTime<Utc> {
-    // jiff's range (years -9999..=9999) lies inside chrono's, so this
-    // conversion cannot fail.
-    DateTime::from_timestamp_millis(ts.as_millisecond()).unwrap_or_default()
-}
-
-fn to_jiff(dt: DateTime<Utc>) -> jiff::Timestamp {
-    // chrono's range is wider than jiff's. These values bound a query
-    // window, so clamp to the nearest end rather than fail.
-    jiff::Timestamp::from_millisecond(dt.timestamp_millis()).unwrap_or(if dt.timestamp() < 0 {
-        jiff::Timestamp::MIN
-    } else {
-        jiff::Timestamp::MAX
-    })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn timestamps_round_trip_through_jiff() {
-        let merged: DateTime<Utc> = "2026-09-21T04:05:10Z".parse().unwrap();
-        assert_eq!(to_jiff(merged).to_string(), "2026-09-21T04:05:10Z");
-        assert_eq!(to_chrono(to_jiff(merged)), merged);
-
-        // Before the epoch, jiff gives seconds and nanoseconds the same sign.
-        let early: DateTime<Utc> = "1969-12-31T23:59:59.250Z".parse().unwrap();
-        assert_eq!(to_chrono(to_jiff(early)), early);
-    }
-
-    #[test]
-    fn query_bounds_outside_jiffs_range_clamp() {
-        let far_past = DateTime::<Utc>::MIN_UTC;
-        let far_future = DateTime::<Utc>::MAX_UTC;
-        assert_eq!(to_jiff(far_past), jiff::Timestamp::MIN);
-        assert_eq!(to_jiff(far_future), jiff::Timestamp::MAX);
     }
 }

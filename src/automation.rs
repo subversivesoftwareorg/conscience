@@ -12,7 +12,7 @@ use crate::analysis::energy;
 use crate::error::{ConscienceError, Result};
 use crate::ethics::manifest::EnergyConfig;
 use crate::snapshot::fnv1a;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -35,7 +35,7 @@ pub enum Source {
         name: String,
         state: String,
         needs: Option<String>,
-        created_at: Option<DateTime<Utc>>,
+        created_at: Option<Timestamp>,
     },
     /// Sessions launched by a program, with no launcher we could find.
     SdkSignature { cwd: String, prompt: String },
@@ -73,8 +73,8 @@ pub struct Entry {
     pub cwd: Option<String>,
     pub runs: u64,
     pub failures: u64,
-    pub last_run: Option<DateTime<Utc>>,
-    pub last_success: Option<DateTime<Utc>>,
+    pub last_run: Option<Timestamp>,
+    pub last_success: Option<Timestamp>,
     pub failure_reason: Option<String>,
     pub output_tokens: u64,
     pub energy_wh: f64,
@@ -201,7 +201,7 @@ pub fn discover_with(
                 obs.push_str(&format!(", needs: {}", n));
             }
             if let Some(c) = created_at {
-                let days = (Utc::now() - *c).num_days();
+                let days = (Timestamp::now() - *c).as_hours() / 24;
                 obs.push_str(&format!(", for {} days", days));
             }
             e.observations.push(obs);
@@ -275,7 +275,7 @@ fn entry_from_runs(source: Source, label: String, runs: &[&AiSession]) -> Entry 
         observations.push(format!("failure reason: {}", reason));
     }
     if let Some(last) = last_run {
-        let days = (Utc::now() - last).num_days();
+        let days = (Timestamp::now() - last).as_hours() / 24;
         if days > 30 {
             observations.push(format!("no runs in the last {} days", days));
         }
@@ -416,14 +416,14 @@ fn read_daemon_jobs(home: &Path) -> Vec<Source> {
 
 /// From run timestamps: "every ~24h", "every ~7d", or "irregular".
 pub fn infer_cadence(runs: &[&AiSession]) -> String {
-    let mut starts: Vec<DateTime<Utc>> = runs.iter().filter_map(|s| s.started_at).collect();
+    let mut starts: Vec<Timestamp> = runs.iter().filter_map(|s| s.started_at).collect();
     if starts.len() < 2 {
         return "one run".into();
     }
     starts.sort();
     let mut gaps: Vec<i64> = starts
         .windows(2)
-        .map(|w| (w[1] - w[0]).num_minutes())
+        .map(|w| (w[1] - w[0]).as_mins())
         .collect();
     gaps.sort();
     let median = gaps[gaps.len() / 2];
@@ -579,7 +579,7 @@ fn backup_path(what: &str) -> PathBuf {
         .join(format!(
             "{}-{}.bak",
             what,
-            Utc::now().format("%Y%m%dT%H%M%SZ")
+            Timestamp::now().strftime("%Y%m%dT%H%M%SZ")
         ))
 }
 
@@ -630,10 +630,10 @@ pub fn render(entries: &[Entry]) -> String {
                 e.runs,
                 e.failures,
                 e.last_run
-                    .map(|t| format!(", last {}", t.format("%Y-%m-%d %H:%M")))
+                    .map(|t| format!(", last {}", t.strftime("%Y-%m-%d %H:%M")))
                     .unwrap_or_default(),
                 match e.last_success {
-                    Some(t) => format!(", last success {}", t.format("%Y-%m-%d")),
+                    Some(t) => format!(", last success {}", t.strftime("%Y-%m-%d")),
                     None => ", last success never".into(),
                 }
             );

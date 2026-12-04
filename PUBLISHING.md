@@ -122,9 +122,22 @@ gh workflow run update-homebrew.yml -f tag=v0.5.1
 
 ## Version Bumping
 
-1. Update `version` in `Cargo.toml`
-2. Commit: `git commit -am "Bump version to 0.2.0"`
-3. Tag: `git tag v0.2.0`
-4. Push: `git push origin main v0.2.0`
+`main` requires a pull request with a passing `build` check, so the bump
+goes through a PR and the tag goes on the merge commit:
+
+1. Branch: `git switch -c release-0.2.0 main`
+2. Update `version` in `Cargo.toml`, then `cargo build` to update `Cargo.lock`
+3. Commit both: `git commit -am "Bump version to 0.2.0"`, push the branch, open a PR
+4. Merge the PR once `build` passes
+5. Tag the merge commit and push the tag:
+   `git switch main && git pull && git tag v0.2.0 && git push origin v0.2.0`
 
 Everything else (binaries, GitHub Release, crates.io, Homebrew) is automatic.
+
+If a build job is cancelled because no runner picked it up (macOS arm64
+runners are sometimes short), the release jobs are skipped and nothing is
+published. Rerun the failed jobs; the rest follow:
+
+```bash
+gh run rerun <run-id> --failed
+```

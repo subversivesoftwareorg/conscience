@@ -6,7 +6,7 @@ fn test_minimal_manifest_parses() {
 project:
   name: "Test Project"
 "#;
-    let manifest: Manifest = serde_yaml::from_str(yaml).unwrap();
+    let manifest: Manifest = yaml_serde::from_str(yaml).unwrap();
     assert_eq!(manifest.project.name, "Test Project");
     assert!(manifest.project.beneficiaries.is_empty());
     assert!(manifest.thresholds.solo_project == false);
@@ -56,7 +56,7 @@ thresholds:
   tokens_per_file_warn: 200000
   max_session_hours: 24.0
 "#;
-    let manifest: Manifest = serde_yaml::from_str(yaml).unwrap();
+    let manifest: Manifest = yaml_serde::from_str(yaml).unwrap();
     assert_eq!(manifest.project.name, "Full Project");
     assert_eq!(manifest.github.repo, Some("org/repo".to_string()));
     assert_eq!(manifest.team.size, 5);
@@ -73,7 +73,7 @@ thresholds:
 #[test]
 fn test_defaults_applied() {
     let yaml = "{}";
-    let manifest: Manifest = serde_yaml::from_str(yaml).unwrap();
+    let manifest: Manifest = yaml_serde::from_str(yaml).unwrap();
     assert_eq!(manifest.thresholds.contribution_concentration_warn, 0.80);
     assert_eq!(manifest.thresholds.ai_dependency_concern, 4.3);
     assert_eq!(manifest.thresholds.tokens_per_file_warn, 100_000);
@@ -111,7 +111,7 @@ fn test_monthly_review_populated() {
 
 #[test]
 fn attention_thresholds_default_and_parse() {
-    let manifest: Manifest = serde_yaml::from_str("{}").unwrap();
+    let manifest: Manifest = yaml_serde::from_str("{}").unwrap();
     let a = &manifest.thresholds.attention;
     assert_eq!(a.idle_minutes, 15.0);
     assert_eq!(a.engagement_floor_minutes, 2.0);
@@ -126,7 +126,7 @@ thresholds:
     project_aliases:
       "/tmp/worktrees/*": conscience
 "#;
-    let m: Manifest = serde_yaml::from_str(yaml).unwrap();
+    let m: Manifest = yaml_serde::from_str(yaml).unwrap();
     assert_eq!(m.thresholds.attention.idle_minutes, 20.0);
     assert_eq!(m.thresholds.attention.flow_gap_minutes, 10.0, "unset keeps default");
     assert_eq!(
@@ -139,7 +139,7 @@ thresholds:
 fn ai_dependency_defaults_recalibrated_for_corrected_counting() {
     // One assistant turn per API response: 12 and 6 scaled by the 2.79
     // records per response they were calibrated against.
-    let manifest: Manifest = serde_yaml::from_str("{}").unwrap();
+    let manifest: Manifest = yaml_serde::from_str("{}").unwrap();
     assert_eq!(manifest.thresholds.ai_dependency_info, 2.2);
     assert_eq!(manifest.thresholds.ai_dependency_concern, 4.3);
 }

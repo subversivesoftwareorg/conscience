@@ -273,7 +273,7 @@ thresholds:
         reason: "Pentest engagements"
     disable: [security_encoding_obfuscation]
 "#;
-    let m: Manifest = serde_yaml::from_str(yaml).unwrap();
+    let m: Manifest = yaml_serde::from_str(yaml).unwrap();
     let sec = &m.thresholds.security;
     assert_eq!(sec.sequence_window, 5);
     assert_eq!(sec.extend.drop_sites, vec!["evil-drop.example".to_string()]);
@@ -286,7 +286,7 @@ thresholds:
     );
 
     // An empty manifest gets the defaults.
-    let empty: Manifest = serde_yaml::from_str("{}").unwrap();
+    let empty: Manifest = yaml_serde::from_str("{}").unwrap();
     assert_eq!(empty.thresholds.security.sequence_window, 10);
     assert!(empty.thresholds.security.allow.is_empty());
 }
@@ -493,7 +493,7 @@ fn the_documented_example_parses() {
         .map(|l| l.replacen("  # ", "  ", 1))
         .collect();
     let yaml = format!("thresholds:\n{}", block.join("\n"));
-    let m: Manifest = serde_yaml::from_str(&yaml).unwrap_or_else(|e| panic!("{e}\n{yaml}"));
+    let m: Manifest = yaml_serde::from_str(&yaml).unwrap_or_else(|e| panic!("{e}\n{yaml}"));
     let sec = &m.thresholds.security;
     assert_eq!(sec.allow.len(), 4);
     assert!(sec.allow.iter().all(|r| !r.reason.is_empty()));

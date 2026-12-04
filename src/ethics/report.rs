@@ -1,4 +1,5 @@
 use crate::ethics::models::*;
+use jiff::Timestamp;
 use comfy_table::{presets::UTF8_FULL, Cell, Color, Table};
 
 pub fn print_ethical_analysis(analysis: &EthicalAnalysis) {
@@ -212,7 +213,7 @@ pub fn render_multi_project_markdown(analysis: &MultiProjectAnalysis, days: u32)
         md,
         "**Period:** {} days ending {} | **Projects:** {} | **Sessions:** {} | **Output tokens:** {}K",
         days,
-        chrono::Utc::now().format("%Y-%m-%d"),
+        Timestamp::now().strftime("%Y-%m-%d"),
         analysis.total_projects,
         analysis.total_sessions,
         analysis.total_output_tokens / 1_000,
@@ -236,10 +237,9 @@ pub fn render_multi_project_markdown(analysis: &MultiProjectAnalysis, days: u32)
         .collect();
     let _ = writeln!(
         md,
-        "**Estimated energy:** ~{:.0} Wh (range {:.0}\u{2013}{:.0}), roughly {}",
-        energy.total_wh,
-        energy.low_wh,
-        energy.high_wh,
+        "**Estimated energy:** ~{} (range {}), roughly {}",
+        crate::analysis::energy::format_energy(energy.total_wh),
+        crate::analysis::energy::format_energy_range(energy.low_wh, energy.high_wh),
         if equivalents.is_empty() {
             "nothing measurable".to_string()
         } else {
@@ -351,12 +351,12 @@ pub fn render_multi_project_markdown(analysis: &MultiProjectAnalysis, days: u32)
     let _ = writeln!(
         md,
         "Looking at the past {} days across {} projects: is the AI compute ({} sessions, \
-        ~{:.0} Wh estimated energy) proportionate to the value delivered? \
+        ~{} estimated energy) proportionate to the value delivered? \
         Are the concerns above worth investigating, or are they noise?",
         days,
         analysis.total_projects,
         analysis.total_sessions,
-        energy.total_wh,
+        crate::analysis::energy::format_energy(energy.total_wh),
     );
 
     md

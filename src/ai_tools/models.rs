@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -66,8 +66,8 @@ impl std::fmt::Display for WorkCategory {
 /// One human prompt and the approximate span the AI worked on it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Interaction {
-    pub human_at: DateTime<Utc>,
-    pub ai_until: Option<DateTime<Utc>>,
+    pub human_at: Timestamp,
+    pub ai_until: Option<Timestamp>,
     pub uuid: Option<String>,
 }
 
@@ -81,8 +81,8 @@ pub struct AiSession {
     pub tool: AiTool,
     pub session_id: String,
     pub project_path: Option<String>,
-    pub started_at: Option<DateTime<Utc>>,
-    pub ended_at: Option<DateTime<Utc>>,
+    pub started_at: Option<Timestamp>,
+    pub ended_at: Option<Timestamp>,
     pub model: Option<String>,
     pub work_categories: Vec<WorkCategory>,
     pub turns: TurnCounts,
@@ -131,7 +131,7 @@ impl AiSession {
 /// written to snapshots or sent by `push`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AgentEvent {
-    pub at: Option<DateTime<Utc>>,
+    pub at: Option<Timestamp>,
     pub kind: EventKind,
     /// The tool's name as logged, e.g. `Bash` or `mcp__linear__save_issue`.
     /// `None` for a refusal.
@@ -237,7 +237,7 @@ pub struct AgentAction {
     pub channel: String,
     pub required_approval: bool,
     pub was_approved: Option<bool>,
-    pub timestamp: Option<DateTime<Utc>>,
+    pub timestamp: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -359,10 +359,10 @@ pub struct AiUsageSummary {
     pub sessions: Vec<AiSession>,
     /// Start of the interval these totals cover; `None` means all time.
     #[serde(default)]
-    pub period_start: Option<DateTime<Utc>>,
+    pub period_start: Option<Timestamp>,
     /// End of the interval these totals cover; `None` means all time.
     #[serde(default)]
-    pub period_end: Option<DateTime<Utc>>,
+    pub period_end: Option<Timestamp>,
     /// Sessions that carried no timestamp and so could not be placed in or
     /// out of the interval. Excluded from every total above.
     #[serde(default)]

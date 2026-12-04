@@ -1,12 +1,12 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct RepoSummary {
     pub owner: String,
     pub repo: String,
-    pub period_start: DateTime<Utc>,
-    pub period_end: DateTime<Utc>,
+    pub period_start: Timestamp,
+    pub period_end: Timestamp,
     pub commits: Vec<CommitSummary>,
     pub pull_requests: Vec<PullRequestSummary>,
 }
@@ -16,7 +16,7 @@ pub struct CommitSummary {
     pub sha: String,
     pub author: String,
     pub message: String,
-    pub date: DateTime<Utc>,
+    pub date: Timestamp,
     pub additions: Option<u64>,
     pub deletions: Option<u64>,
 }
@@ -28,9 +28,9 @@ pub struct PullRequestSummary {
     pub author: String,
     pub state: String,
     pub body: Option<String>,
-    pub created_at: DateTime<Utc>,
-    pub merged_at: Option<DateTime<Utc>>,
-    pub closed_at: Option<DateTime<Utc>>,
+    pub created_at: Timestamp,
+    pub merged_at: Option<Timestamp>,
+    pub closed_at: Option<Timestamp>,
     pub additions: Option<u64>,
     pub deletions: Option<u64>,
     pub changed_files: Option<u64>,

@@ -315,3 +315,13 @@ fn subagents_are_priced_at_their_own_model_and_counted_as_runs() {
     let (low, high) = est.uncertainty_range;
     assert!(low < est.total_wh && est.total_wh < high);
 }
+
+#[test]
+fn energy_reads_in_kwh_once_it_is_large() {
+    assert_eq!(format_energy(640.4), "640 Wh");
+    assert_eq!(format_energy(1_500.0), "1.5 kWh");
+    assert_eq!(format_energy(133_928.4), "134 kWh");
+    assert_eq!(format_energy_range(200.0, 900.0), "200\u{2013}900 Wh");
+    assert_eq!(format_energy_range(200.0, 1_500.0), "0.2\u{2013}1.5 kWh");
+    assert_eq!(format_energy_range(25_450.0, 341_725.0), "25\u{2013}342 kWh");
+}

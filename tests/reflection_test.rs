@@ -30,7 +30,7 @@ project:
     - name: "Users"
       description: "End users"
 "#;
-    let manifest: conscience::ethics::manifest::Manifest = serde_yaml::from_str(yaml).unwrap();
+    let manifest: conscience::ethics::manifest::Manifest = yaml_serde::from_str(yaml).unwrap();
 
     let questions = reflection::generate_reflections(None, None, Some(&manifest));
 

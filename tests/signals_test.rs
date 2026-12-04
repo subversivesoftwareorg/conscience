@@ -3,7 +3,7 @@ use conscience::ethics::manifest::Thresholds;
 use conscience::ethics::models::*;
 use conscience::ethics::signals;
 use conscience::github::models::*;
-use chrono::{Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use std::collections::HashMap;
 
 fn make_commit(author: &str, minutes_ago: i64) -> CommitSummary {
@@ -11,21 +11,21 @@ fn make_commit(author: &str, minutes_ago: i64) -> CommitSummary {
         sha: format!("{:040x}", minutes_ago),
         author: author.to_string(),
         message: "test commit".to_string(),
-        date: Utc::now() - Duration::minutes(minutes_ago),
+        date: Timestamp::now() - SignedDuration::from_mins(minutes_ago),
         additions: None,
         deletions: None,
     }
 }
 
 fn make_pr(author: &str, title: &str, merged: bool, body: Option<&str>) -> PullRequestSummary {
-    let now = Utc::now();
+    let now = Timestamp::now();
     PullRequestSummary {
         number: 1,
         title: title.to_string(),
         author: author.to_string(),
         state: if merged { "closed" } else { "open" }.to_string(),
         body: body.map(|s| s.to_string()),
-        created_at: now - Duration::hours(2),
+        created_at: now - SignedDuration::from_hours(2),
         merged_at: if merged { Some(now) } else { None },
         closed_at: if merged { Some(now) } else { None },
         additions: None,
@@ -37,11 +37,11 @@ fn make_pr(author: &str, title: &str, merged: bool, body: Option<&str>) -> PullR
 }
 
 fn make_repo_summary(commits: Vec<CommitSummary>, prs: Vec<PullRequestSummary>) -> RepoSummary {
-    let now = Utc::now();
+    let now = Timestamp::now();
     RepoSummary {
         owner: "test".to_string(),
         repo: "repo".to_string(),
-        period_start: now - Duration::days(30),
+        period_start: now - SignedDuration::from_hours(24 * 30),
         period_end: now,
         commits,
         pull_requests: prs,
@@ -59,7 +59,7 @@ fn make_ai_session(
     bash_cmds: Vec<String>,
     hours_duration: f64,
 ) -> AiSession {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let mut tools_used = HashMap::new();
     if writes > 0 { tools_used.insert("Write".to_string(), writes); }
     if edits > 0 { tools_used.insert("Edit".to_string(), edits); }
@@ -71,7 +71,7 @@ fn make_ai_session(
         tool: AiTool::ClaudeCode,
         session_id: session_id.to_string(),
         project_path: Some("/test/project".to_string()),
-        started_at: Some(now - Duration::minutes((hours_duration * 60.0) as i64)),
+        started_at: Some(now - SignedDuration::from_mins((hours_duration * 60.0) as i64)),
         ended_at: Some(now),
         model: Some("claude-opus-4-6".to_string()),
         work_categories: vec![WorkCategory::Code],

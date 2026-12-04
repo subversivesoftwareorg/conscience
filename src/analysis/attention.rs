@@ -1,16 +1,17 @@
 use crate::ai_tools::models::AiSession;
 use crate::ethics::manifest::AttentionThresholds;
-use chrono::{DateTime, FixedOffset, Utc};
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
 /// A moment of genuine human attention: one deduplicated prompt.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Touchpoint {
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     pub project: String,
     pub session_id: String,
-    pub ai_until: Option<DateTime<Utc>>,
+    pub ai_until: Option<Timestamp>,
 }
 
 pub fn apply_alias(path: &str, aliases: &BTreeMap<String, String>) -> String {
@@ -29,7 +30,7 @@ pub fn apply_alias(path: &str, aliases: &BTreeMap<String, String>) -> String {
 pub fn collect_touchpoints(
     sessions: &[AiSession],
     th: &AttentionThresholds,
-    since: DateTime<Utc>,
+    since: Timestamp,
 ) -> Vec<Touchpoint> {
     let mut seen: HashSet<String> = HashSet::new();
     let mut tps = Vec::new();
@@ -45,7 +46,7 @@ pub fn collect_touchpoints(
             }
             let key = match &i.uuid {
                 Some(u) => format!("uuid:{}", u),
-                None => format!("ts:{}:{}", i.human_at.timestamp_millis(), project),
+                None => format!("ts:{}:{}", i.human_at.as_millisecond(), project),
             };
             if !seen.insert(key) {
                 continue;
@@ -74,7 +75,7 @@ pub struct ProjectAttention {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DayAttention {
-    pub date: chrono::NaiveDate,
+    pub date: jiff::civil::Date,
     pub active_minutes: f64,
     pub switches: u64,
     pub projects: Vec<String>,
@@ -94,18 +95,18 @@ pub struct DwellStats {
     pub max_minutes: f64,
 }
 
-fn minutes_between(a: DateTime<Utc>, b: DateTime<Utc>) -> f64 {
-    (b - a).num_seconds() as f64 / 60.0
+fn minutes_between(a: Timestamp, b: Timestamp) -> f64 {
+    (b - a).as_secs() as f64 / 60.0
 }
 
 pub fn compute_active_time(
     tps: &[Touchpoint],
     th: &AttentionThresholds,
-    tz: FixedOffset,
+    tz: TimeZone,
 ) -> ActiveTime {
     let mut earlier: BTreeMap<String, f64> = BTreeMap::new();
     let mut later: BTreeMap<String, f64> = BTreeMap::new();
-    let mut per_day: BTreeMap<chrono::NaiveDate, (f64, u64, Vec<String>)> = BTreeMap::new();
+    let mut per_day: BTreeMap<jiff::civil::Date, (f64, u64, Vec<String>)> = BTreeMap::new();
     let mut total = 0.0;
 
     for (i, tp) in tps.iter().enumerate() {
@@ -131,7 +132,7 @@ pub fn compute_active_time(
         };
         *later.entry(later_owner).or_insert(0.0) += credit;
 
-        let day = tp.at.with_timezone(&tz).date_naive();
+        let day = tp.at.to_zoned_datetime(tz.clone()).date();
         let entry = per_day.entry(day).or_insert((0.0, 0, Vec::new()));
         entry.0 += credit;
         if !entry.2.contains(&tp.project) {
@@ -187,8 +188,8 @@ pub fn compute_active_time(
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FlowEpisode {
-    pub start: DateTime<Utc>,
-    pub end: DateTime<Utc>,
+    pub start: Timestamp,
+    pub end: Timestamp,
     pub minutes: f64,
     pub touchpoints: u64,
     pub projects: Vec<String>,
@@ -361,9 +362,9 @@ pub fn analyze_attention(
     sessions: &[AiSession],
     th: &AttentionThresholds,
     days: u32,
-    tz: FixedOffset,
+    tz: TimeZone,
 ) -> AttentionAnalysis {
-    let since = Utc::now() - chrono::Duration::days(days as i64);
+    let since = Timestamp::now() - SignedDuration::from_hours(24 * days as i64);
     let tps = collect_touchpoints(sessions, th, since);
     let active_time = compute_active_time(&tps, th, tz);
     let (switches, dwell) = compute_switches_dwell(&tps, th);
