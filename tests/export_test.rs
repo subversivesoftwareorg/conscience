@@ -17,6 +17,7 @@ fn ids_in_source() -> Vec<String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let files = [
         "src/ethics/signals.rs",
+        "src/ethics/security.rs",
         "src/ethics/multi.rs",
         "src/analysis/authorship.rs",
     ];
@@ -126,7 +127,7 @@ fn identifying_content_does_not_survive_export() {
             "security_sensitive_file_read",
             "AI read sensitive files",
             "AI read 2 file(s) that may contain secrets.",
-            "/Users/someone/.ssh/id_rsa, /Users/someone/.aws/credentials",
+            "read /Users/someone/.ssh/id_rsa (sensitive file, auto-allowed)\nread /Users/someone/.aws/credentials (sensitive file, subagent, auto-allowed)",
         ),
         signal(
             "security_network_exfiltration",
@@ -212,7 +213,7 @@ fn identifying_content_does_not_survive_export() {
     assert!(
         by_id("security_network_exfiltration")
             .evidence
-            .starts_with("2 command(s)")
+            .starts_with("2 action(s)")
     );
     assert!(
         by_id("security_prompt_injection_pr")
@@ -315,4 +316,40 @@ fn export_satisfies_the_dashboard_ingest_contract() {
     assert_eq!(p.analysis.scorecard.len(), 7);
     assert_eq!(p.analysis.reflections.len(), 1);
     assert!(p.timestamp <= Utc::now() + Duration::seconds(1));
+}
+
+#[test]
+fn line_counted_evidence_ignores_commas_and_expands_the_remainder() {
+    let mut guardrail_lines: Vec<String> = (0..8)
+        .map(|i| format!("wrote .git/hooks/h{i} (git hooks, auto-allowed)"))
+        .collect();
+    guardrail_lines.push("\u{2026} and 12 more".to_string());
+    let snap = snapshot_with(vec![
+        signal(
+            "security_credential_access",
+            "AI accessed credential directories or secrets",
+            "1 command(s).",
+            "`cat ~/.aws/credentials` (credential directory, subagent, auto-allowed)",
+        ),
+        signal(
+            "security_guardrail_tampering",
+            "AI changed its own guardrails",
+            "20 action(s).",
+            &guardrail_lines.join("\n"),
+        ),
+    ]);
+    let export = SnapshotExport::from_snapshot(&snap);
+    let ev = |id: &str| {
+        export
+            .analysis
+            .signals
+            .iter()
+            .find(|s| s.id == id)
+            .unwrap()
+            .evidence
+            .clone()
+    };
+    assert!(ev("security_credential_access").starts_with("1 command(s)"));
+    assert!(ev("security_guardrail_tampering").starts_with("20 action(s)"));
+    assert!(!ev("security_guardrail_tampering").contains(".git/hooks"));
 }

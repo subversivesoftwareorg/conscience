@@ -36,8 +36,7 @@ pub fn detect_ai_signals(
     detect_token_consumption(summary, &mut signals);
     detect_tool_patterns(summary, &mut signals);
     detect_tokenmaxxing(summary, t, &mut signals);
-    detect_sensitive_file_access(summary, &mut signals);
-    detect_suspicious_bash(summary, &mut signals);
+    crate::ethics::security::detect_security_signals(summary, &mut signals);
     detect_agent_action_concerns(summary, &mut signals);
     detect_failing_automation(summary, &mut signals);
 
@@ -623,25 +622,6 @@ fn truncate(s: &str, max_len: usize) -> String {
 
 // --- Security signal detectors ---
 
-const SENSITIVE_FILENAMES: &[&str] = &[
-    ".env", ".env.local", ".env.production",
-    "credentials", "credentials.json", "credentials.yaml",
-    "id_rsa", "id_ed25519", "id_ecdsa",
-    ".pem", ".key", ".p12", ".pfx", ".jks", ".keystore",
-    "secret", "secrets.yaml", "secrets.json",
-    "aws_access", ".aws",
-    "service_account", "serviceAccountKey",
-    "password", "passwords",
-];
-
-fn is_sensitive_path(path: &str) -> bool {
-    let filename = path.rsplit('/').next().unwrap_or(path).to_lowercase();
-    SENSITIVE_FILENAMES.iter().any(|pat| {
-        let pat = pat.to_lowercase();
-        filename == pat || filename.ends_with(&pat) || filename.starts_with(pat.trim_start_matches('.'))
-    })
-}
-
 fn detect_tokenmaxxing(
     summary: &AiUsageSummary,
     thresholds: &Thresholds,
@@ -733,135 +713,6 @@ fn detect_tokenmaxxing(
                 });
             }
         }
-    }
-}
-
-fn detect_sensitive_file_access(summary: &AiUsageSummary, signals: &mut Vec<Signal>) {
-    let mut sensitive_reads: Vec<String> = Vec::new();
-    let mut sensitive_writes: Vec<String> = Vec::new();
-
-    for session in &summary.sessions {
-        for file in &session.files_touched {
-            if is_sensitive_path(&file.path) {
-                match file.action {
-                    crate::ai_tools::models::FileAction::Read => {
-                        sensitive_reads.push(file.path.clone());
-                    }
-                    crate::ai_tools::models::FileAction::Write
-                    | crate::ai_tools::models::FileAction::Edit => {
-                        sensitive_writes.push(file.path.clone());
-                    }
-                }
-            }
-        }
-    }
-
-    if !sensitive_writes.is_empty() {
-        signals.push(Signal {
-            id: "security_sensitive_file_write".to_string(),
-            principle: Principle::Security,
-            severity: Severity::Warning,
-            title: "AI wrote to sensitive files".to_string(),
-            detail: format!(
-                "AI wrote or edited {} file(s) that may contain secrets or credentials. \
-                Verify these changes don't introduce or expose sensitive data.",
-                sensitive_writes.len()
-            ),
-            evidence: sensitive_writes.join(", "),
-        });
-    }
-
-    if !sensitive_reads.is_empty() {
-        signals.push(Signal {
-            id: "security_sensitive_file_read".to_string(),
-            principle: Principle::Security,
-            severity: Severity::Concern,
-            title: "AI read sensitive files".to_string(),
-            detail: format!(
-                "AI read {} file(s) that may contain secrets. \
-                Sensitive content may have been included in AI context.",
-                sensitive_reads.len()
-            ),
-            evidence: sensitive_reads.join(", "),
-        });
-    }
-}
-
-fn detect_suspicious_bash(summary: &AiUsageSummary, signals: &mut Vec<Signal>) {
-    let mut network_exfil: Vec<String> = Vec::new();
-    let mut encoding_ops: Vec<String> = Vec::new();
-    let mut credential_access: Vec<String> = Vec::new();
-
-    for session in &summary.sessions {
-        for cmd in &session.bash_commands {
-            let lower = cmd.to_lowercase();
-
-            let is_network_exfil =
-                ((lower.contains("curl") || lower.contains("wget")) && lower.contains("|"))
-                || lower.contains("netcat") || lower.contains(" nc ") || lower.starts_with("nc ")
-                || ((lower.contains("scp ") || lower.contains("rsync ")) && lower.contains("@"));
-
-            if is_network_exfil {
-                network_exfil.push(truncate(cmd, 80));
-            }
-
-            let is_encoding =
-                (lower.contains("base64") && lower.contains("|"))
-                || lower.contains("openssl enc");
-
-            if is_encoding {
-                encoding_ops.push(truncate(cmd, 80));
-            }
-
-            // Credential directory access
-            if lower.contains("/.ssh/") || lower.contains("/.aws/") || lower.contains("/.gnupg/") {
-                credential_access.push(truncate(cmd, 80));
-            }
-        }
-    }
-
-    if !network_exfil.is_empty() {
-        signals.push(Signal {
-            id: "security_network_exfiltration".to_string(),
-            principle: Principle::Security,
-            severity: Severity::Warning,
-            title: "Potential network exfiltration".to_string(),
-            detail: format!(
-                "{} bash command(s) involve piped network operations. \
-                Review these commands to ensure data isn't being sent to external hosts.",
-                network_exfil.len()
-            ),
-            evidence: network_exfil.join("\n"),
-        });
-    }
-
-    if !encoding_ops.is_empty() {
-        signals.push(Signal {
-            id: "security_encoding_obfuscation".to_string(),
-            principle: Principle::Security,
-            severity: Severity::Concern,
-            title: "Encoding/obfuscation commands".to_string(),
-            detail: format!(
-                "{} bash command(s) involve encoding operations (base64, openssl). \
-                These can be legitimate but are also used to obscure data exfiltration.",
-                encoding_ops.len()
-            ),
-            evidence: encoding_ops.join("\n"),
-        });
-    }
-
-    if !credential_access.is_empty() {
-        signals.push(Signal {
-            id: "security_credential_access".to_string(),
-            principle: Principle::Security,
-            severity: Severity::Concern,
-            title: "AI accessed credential directories".to_string(),
-            detail: format!(
-                "{} bash command(s) accessed SSH, AWS, or GPG credential directories.",
-                credential_access.len()
-            ),
-            evidence: credential_access.join("\n"),
-        });
     }
 }
 
