@@ -153,6 +153,31 @@ thresholds:
   # tokens_per_turn_warn: 20000     # output tokens per assistant turn
   # max_session_hours: 12.0         # flag sessions longer than this
 
+  # Security rules. The detectors' default lists (guardrail and credential
+  # paths, data-drop sites, registry files, ...) ship in
+  # src/ethics/security_rules.yaml. Add to them, allow actions your team
+  # expects, or turn a signal off. Allowed actions and turned-off signals
+  # are counted in "Actions your security rules left out", never dropped.
+  # security:
+  #   sequence_window: 10             # steps after untrusted input that count as "soon after"
+  #   extend:                         # added to the default lists
+  #     drop_sites: ["collector.example"]
+  #     guardrail_paths:
+  #       - { match: ".cursor/mcp.json", label: "Cursor MCP config" }
+  #     outside_project_ignore: ["/srv/shared-datasets/"]
+  #   allow:                          # every field given must match; the reason is shown with the count
+  #     - signal: security_untrusted_then_sensitive
+  #       mcp_server: linear
+  #       reason: "We file research findings in Linear"
+  #     - domain: api.osv.dev
+  #       reason: "Dependency vulnerability lookups"
+  #     - program: nmap
+  #       reason: "Authorized pentest engagements"
+  #     - path: "~/work/shared-lib"
+  #       signal: security_outside_project
+  #       reason: "A sibling repo we work across"
+  #   disable: []                     # signal ids to turn off, e.g. security_encoding_obfuscation
+
   # Set to true if this is a solo/small project where concentration is expected
   # solo_project: false
 
